@@ -104,6 +104,30 @@ class ProfileProvincesUpdate(BaseModel):
         return unique
 
 
+class UserUpdateRequest(BaseModel):
+    """Body de ``PATCH /api/v1/auth/me``: solo los campos que cambian."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nombre: str | None = Field(default=None, max_length=120)
+    email: EmailStr | None = None
+    password: str | None = Field(default=None, min_length=6, max_length=128)
+
+    @field_validator("nombre")
+    @classmethod
+    def check_nombre(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        limpio = value.strip()
+        if not limpio:
+            raise ValueError("El nombre no puede quedar vacío.")
+        return limpio
+
+    def cambios(self) -> dict[str, str]:
+        """Campos enviados con valor (los ``null`` no cuentan como cambio)."""
+        return self.model_dump(exclude_none=True)
+
+
 class AuthResponse(BaseModel):
     access_token: str | None = None
     refresh_token: str | None = None

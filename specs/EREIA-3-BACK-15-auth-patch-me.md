@@ -46,6 +46,9 @@ Manual: con `uvicorn` levantado y el frontend en `localhost:5173`, editar el nom
 - Cambios en la UI de FRONT-30.
 - Borrar la cuenta.
 
-## Preguntas abiertas
+## Decisiones
 
-- ¿El email y la contraseña se actualizan con el cliente del usuario (`update_user` con su JWT, que puede pedir confirmación por mail) o con `auth.admin.update_user_by_id` usando la secret key, para evitar la confirmación? "Confirm email" está desactivado desde BACK-5.
+- **Email y contraseña se cambian con la API admin** (`auth.admin.update_user_by_id` con `SUPABASE_SECRET_KEY`), con `email_confirm: true`. Motivo: el backend recibe solo el access token del usuario (sin refresh token), y `supabase-py` exige una sesión completa para `update_user`; además así el cambio de email no espera un mail de confirmación. El usuario ya está identificado por su JWT, validado en `get_current_user`.
+- Sin `SUPABASE_SECRET_KEY`, el cambio de nombre igual funciona (se guarda en `public.profiles`, que es lo que lee `GET /me`) y el de email o contraseña responde `503` con un mensaje claro.
+- El nombre también se copia a `user_metadata.nombre` en Auth para que `get_current_user` no quede desfasado.
+- Errores de Auth: email en uso → `409`; contraseña débil o igual a la actual → `422`; el resto → `400`. Campos extra en el body → `422`.

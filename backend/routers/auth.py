@@ -10,6 +10,7 @@ from supabase_auth.errors import AuthApiError
 
 try:
     from backend.providers.supabase_client import (
+        get_admin_supabase_client,
         get_authenticated_supabase_client,
         get_supabase_client,
     )
@@ -19,9 +20,11 @@ try:
         AuthResponse,
         ProfileProvincesUpdate,
         UserProfileResponse,
+        UserUpdateRequest,
     )
 except ImportError:
     from providers.supabase_client import (
+        get_admin_supabase_client,
         get_authenticated_supabase_client,
         get_supabase_client,
     )
@@ -31,6 +34,7 @@ except ImportError:
         AuthResponse,
         ProfileProvincesUpdate,
         UserProfileResponse,
+        UserUpdateRequest,
     )
 
 logger = logging.getLogger(__name__)
@@ -246,6 +250,121 @@ def update_my_provinces(
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="No fue posible guardar las provincias en el perfil.",
+        ) from exc
+
+    rows = getattr(result, "data", None) or []
+    if not rows:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No se encontró el perfil del usuario para actualizar.",
+        )
+    return _profile_from_row(rows[0], fallback)
+
+
+
+# Códigos de GoTrue que tienen una respuesta HTTP propia; el resto cae en 400.
+_ERRORES_AUTH_EMAIL_EN_USO = {"email_exists", "user_already_exists"}
+_ERRORES_AUTH_PASSWORD_DEBIL = {"weak_password", "same_password"}
+
+
+def _http_desde_error_auth(exc: AuthApiError) -> HTTPException:
+    codigo = str(exc.code or "")
+    if codigo in _ERRORES_AUTH_EMAIL_EN_USO:
+        return HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ese correo electrónico ya está registrado en otra cuenta.",
+        )
+    if codigo == "same_password":
+        return HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="La nueva contraseña tiene que ser distinta de la actual.",
+        )
+    if codigo in _ERRORES_AUTH_PASSWORD_DEBIL:
+        return HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="La contraseña es demasiado débil. Use al menos 6 caracteres, combinando letras y números.",
+        )
+    return HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=f"No fue posible actualizar la cuenta: {exc.message}",
+    )
+
+
+def _actualizar_auth(user_id: str, cambios: dict[str, str]) -> None:
+    """Aplica email, contraseña y nombre en Supabase Auth con la API admin.
+
+    Se usa la API admin porque el backend solo tiene el access token del usuario (sin
+    refresh token) y porque así el cambio de email no queda esperando un mail de
+    confirmación: el usuario ya está autenticado con su JWT.
+    """
+    atributos: dict[str, Any] = {}
+    if "email" in cambios:
+        atributos["email"] = cambios["email"]
+        atributos["email_confirm"] = True
+    if "password" in cambios:
+        atributos["password"] = cambios["password"]
+    if "nombre" in cambios:
+        atributos["user_metadata"] = {"nombre": cambios["nombre"]}
+
+    admin = get_admin_supabase_client()
+    if admin is None:
+        if "email" in cambios or "password" in cambios:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="El cambio de correo o contraseña no está disponible en este servidor. Definí SUPABASE_SECRET_KEY en backend/.env.",
+            )
+        # Solo cambia el nombre: alcanza con public.profiles, que es lo que lee GET /me.
+        return
+
+    try:
+        admin.auth.admin.update_user_by_id(user_id, atributos)
+    except AuthApiError as exc:
+        raise _http_desde_error_auth(exc) from exc
+    except Exception as exc:
+        logger.exception("Error al actualizar el usuario en Supabase Auth.")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="No fue posible actualizar la cuenta en el servicio de autenticación.",
+        ) from exc
+
+
+@router.patch("/me", response_model=UserProfileResponse)
+def update_me(
+    payload: UserUpdateRequest,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+) -> UserProfileResponse:
+    """Edita nombre, email y/o contraseña del usuario autenticado."""
+    cambios = payload.cambios()
+    if not cambios:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No se envió ningún dato para actualizar.",
+        )
+
+    _actualizar_auth(current_user.id, cambios)
+
+    fallback = UserProfileResponse(
+        id=current_user.id,
+        email=cambios.get("email", current_user.email),
+        nombre=cambios.get("nombre", current_user.nombre),
+    )
+    cambios_perfil = {k: v for k, v in cambios.items() if k in ("nombre", "email")}
+    if not cambios_perfil:
+        return _load_user_profile(current_user.access_token, fallback)
+
+    try:
+        client = get_authenticated_supabase_client(current_user.access_token)
+        result = (
+            client.table("profiles")
+            .update(cambios_perfil)
+            .eq("id", current_user.id)
+            .execute()
+        )
+    except Exception as exc:
+        logger.exception("Error al actualizar public.profiles.")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Se actualizó la cuenta, pero no fue posible guardar el perfil. Intente de nuevo.",
         ) from exc
 
     rows = getattr(result, "data", None) or []

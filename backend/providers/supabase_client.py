@@ -25,6 +25,19 @@ def get_supabase_client() -> Client:
     return create_client(url, key)
 
 
+def get_admin_supabase_client() -> Client | None:
+    """Cliente con la secret key para la API admin de Auth; ``None`` si no está configurada.
+
+    Solo para operaciones sobre el propio usuario ya autenticado: la secret key saltea RLS.
+    """
+    settings = get_settings()
+    url = settings.supabase_url.strip()
+    clave = (settings.supabase_secret_key or "").strip()
+    if not url or not clave:
+        return None
+    return create_client(url, clave)
+
+
 def get_authenticated_supabase_client(access_token: str) -> Client:
     """Crea un cliente Supabase autenticado con el JWT del usuario para respetar RLS."""
     url, key = _ensure_supabase_configured()
