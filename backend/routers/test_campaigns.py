@@ -88,7 +88,7 @@ def _campana(**cambios):
 def cliente():
     db = {"fields": [{"id": FIELD_ID}], "campaigns": [_campana()]}
     app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
-        id="u1", email="test@ereia.ag", nombre="Test", access_token="jwt"
+        id="22222222-2222-2222-2222-222222222222", email="test@ereia.ag", nombre="Test", access_token="jwt"
     )
     with patch("routers.campaigns.get_authenticated_supabase_client", lambda _t: _Cliente(db)):
         with TestClient(app) as c:
@@ -140,3 +140,17 @@ def test_borrar_campana(cliente):
 def test_hoy_es_valido_como_cosecha(cliente):
     hoy = date.today().isoformat()
     assert cliente.patch(f"{URL}/{CAMPAIGN_ID}", json={"fecha_fin": hoy}).status_code == 200
+
+
+def test_crear_con_cultivar(cliente):
+    r = cliente.post(URL, json={"campana": "verano", "cultivo": "maiz_temprano", "fecha_inicio": "2025-09-25", "cultivar": "DK 72-50"})
+    assert r.status_code == 201, r.text
+    assert r.json()["cultivar"] == "DK 72-50"
+
+
+def test_crear_sin_cultivar_no_manda_la_columna(cliente):
+    # Si la migración de cultivar aún no se aplicó en Supabase, el alta no tiene que romperse.
+    r = cliente.post(URL, json={"campana": "verano", "cultivo": "maiz_temprano", "fecha_inicio": "2025-09-25"})
+    assert r.status_code == 201, r.text
+    assert "cultivar" not in cliente.db["campaigns"][-1]
+    assert r.json()["cultivar"] is None

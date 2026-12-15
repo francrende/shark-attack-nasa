@@ -232,6 +232,7 @@ class CampaignCreate(BaseModel):
     rinde_kg_ha: float | None = Field(default=None, ge=0)
     resultado_notas: str | None = Field(default=None, max_length=1000)
     simulacion_json: dict[str, Any] | None = None
+    cultivar: str | None = Field(default=None, max_length=120)
 
     @model_validator(mode="after")
     def _cosecha_despues_de_siembra(self) -> "CampaignCreate":
@@ -249,6 +250,7 @@ class CampaignUpdate(BaseModel):
     rinde_kg_ha: float | None = Field(default=None, ge=0)
     resultado_notas: str | None = Field(default=None, max_length=1000)
     simulacion_json: dict[str, Any] | None = None
+    cultivar: str | None = Field(default=None, max_length=120)
 
 
 class CampaignResponse(BaseModel):
@@ -262,7 +264,125 @@ class CampaignResponse(BaseModel):
     rinde_kg_ha: float | None = None
     resultado_notas: str | None = None
     simulacion_json: dict[str, Any] | None = None
+    cultivar: str | None = None
     created_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Labores y balance de nutrientes del lote (módulo de gestión)
+# ---------------------------------------------------------------------------
+
+LaborTipo = Literal["siembra", "fertilizacion", "pulverizacion", "labranza", "riego", "cosecha", "otra"]
+LaborUnidad = Literal["kg_ha", "l_ha", "t_ha", "mm", "otra"]
+NutrientesOrigen = Literal["usuario", "catalogo"]
+
+_KG_NUTRIENTE = {"ge": 0, "le": 2000}
+
+
+class LaborCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fecha: date
+    tipo: LaborTipo
+    campaign_id: UUID | None = None
+    producto: str | None = Field(default=None, max_length=120)
+    dosis: float | None = Field(default=None, ge=0, le=100_000)
+    unidad: LaborUnidad | None = None
+    n_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    p_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    k_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    s_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    notas: str | None = Field(default=None, max_length=1000)
+    extra: dict[str, Any] = Field(default_factory=dict)
+
+
+class LaborUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fecha: date | None = None
+    tipo: LaborTipo | None = None
+    campaign_id: UUID | None = None
+    producto: str | None = Field(default=None, max_length=120)
+    dosis: float | None = Field(default=None, ge=0, le=100_000)
+    unidad: LaborUnidad | None = None
+    n_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    p_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    k_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    s_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    notas: str | None = Field(default=None, max_length=1000)
+    extra: dict[str, Any] | None = None
+
+
+class LaborResponse(BaseModel):
+    id: UUID
+    field_id: UUID
+    user_id: UUID
+    campaign_id: UUID | None = None
+    fecha: date
+    tipo: LaborTipo
+    producto: str | None = None
+    dosis: float | None = None
+    unidad: LaborUnidad | None = None
+    n_kg_ha: float | None = None
+    p_kg_ha: float | None = None
+    k_kg_ha: float | None = None
+    s_kg_ha: float | None = None
+    # "catalogo" = calculados a partir del producto y la dosis; "usuario" = cargados a mano.
+    nutrientes_origen: NutrientesOrigen | None = None
+    notas: str | None = None
+    extra: dict[str, Any] = Field(default_factory=dict)
+    importacion_id: UUID | None = None
+    created_at: datetime
+    # No se guarda: avisa al crear o editar si no se pudieron calcular los nutrientes.
+    aviso: str | None = None
+
+
+class BalanceCampana(BaseModel):
+    campaign_id: UUID
+    cultivo: str
+    campana: CampanaTipo | None = None
+    fecha_inicio: date
+    fecha_fin: date | None = None
+    rinde_kg_ha: float | None = None
+    n_exportado: float
+    n_aplicado: float
+    n_fijado: float
+    n_balance: float
+    p_exportado: float
+    p_aplicado: float
+    p_balance: float
+    fertilizacion_cargada: bool
+
+
+class BalanceAcumulado(BaseModel):
+    n_balance: float
+    p_balance: float
+    n_exportado: float
+    p_exportado: float
+    n_aplicado: float
+    p_aplicado: float
+    n_fijado: float
+
+
+class CampanaExcluida(BaseModel):
+    campaign_id: UUID
+    cultivo: str
+    motivo: str
+
+
+class BalanceNutrientesResponse(BaseModel):
+    """Balance estimado de N y P del lote (kg/ha): aplicado + fijado − exportado."""
+
+    field_id: UUID
+    desde: date
+    hasta: date
+    campanas: list[BalanceCampana]
+    acumulado: BalanceAcumulado
+    fertilizacion_cargada: bool
+    campanas_excluidas: list[CampanaExcluida]
+    explicacion: str
+    advertencias: list[str]
+    fuentes: list[str]
 
 
 # ---------------------------------------------------------------------------

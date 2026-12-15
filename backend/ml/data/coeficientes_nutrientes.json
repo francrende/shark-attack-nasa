@@ -1,0 +1,38 @@
+{
+  "version": "1.0.0-preliminar",
+  "estado": "pendiente_de_verificar",
+  "nota": "Valores de referencia redondeados. Antes de mostrarlos al productor hay que transcribirlos de las fuentes citadas y pasar 'estado' a 'verificado'. kg de nutriente por tonelada de grano a humedad de recibo; P y K como elemento, no como óxido.",
+  "fuentes": {
+    "ipni_2007": "Ciampitti, I. A. y García, F. O. (2007). Requerimientos nutricionales. Absorción y extracción de macronutrientes y nutrientes secundarios. I. Cereales, oleaginosos e industriales. Archivo Agronómico Nº 11, IPNI Cono Sur.",
+    "inta_fbn_soja": "Collino, D. J. et al. (2015). Biological nitrogen fixation in soybean in Argentina: relationships with crop, soil, and meteorological factors. Plant and Soil 392: 239-252 (INTA).",
+    "inta_vicia": "Ensayos de cultivos de cobertura con vicia de INTA (EEA Pergamino, Marcos Juárez y Anguil); valor típico de N fijado por hectárea."
+  },
+  "cultivos": {
+    "maiz_temprano": {"tipo": "grano", "n_exporta_kg_t": 15.0, "p_exporta_kg_t": 3.0, "fuente": "ipni_2007"},
+    "maiz_tardio": {"tipo": "grano", "n_exporta_kg_t": 15.0, "p_exporta_kg_t": 3.0, "fuente": "ipni_2007"},
+    "soja_primera": {"tipo": "grano", "n_exporta_kg_t": 55.0, "p_exporta_kg_t": 5.5, "n_requerimiento_kg_t": 75.0, "fraccion_n_fijado": 0.55, "fuente": "ipni_2007", "fuente_fijacion": "inta_fbn_soja"},
+    "soja_segunda": {"tipo": "grano", "n_exporta_kg_t": 55.0, "p_exporta_kg_t": 5.5, "n_requerimiento_kg_t": 75.0, "fraccion_n_fijado": 0.55, "fuente": "ipni_2007", "fuente_fijacion": "inta_fbn_soja"},
+    "girasol": {"tipo": "grano", "n_exporta_kg_t": 25.0, "p_exporta_kg_t": 5.0, "fuente": "ipni_2007"},
+    "sorgo": {"tipo": "grano", "n_exporta_kg_t": 18.0, "p_exporta_kg_t": 3.0, "fuente": "ipni_2007"},
+    "trigo": {"tipo": "grano", "n_exporta_kg_t": 20.0, "p_exporta_kg_t": 3.8, "fuente": "ipni_2007"},
+    "cebada": {"tipo": "grano", "n_exporta_kg_t": 17.0, "p_exporta_kg_t": 3.2, "fuente": "ipni_2007"},
+    "vicia_cobertura": {"tipo": "cobertura", "n_fijado_kg_ha": 80.0, "fuente_fijacion": "inta_vicia"},
+    "avena_cobertura": {"tipo": "cobertura"}
+  },
+  "fertilizantes": {
+    "nota": "Grado comercial en % de N, P2O5, K2O y S. Los líquidos llevan densidad en kg/l para dosis en l/ha.",
+    "productos": {
+      "urea": {"n": 46, "p2o5": 0, "k2o": 0, "s": 0, "sinonimos": ["urea granulada", "urea perlada"]},
+      "fosfato_monoamonico": {"n": 11, "p2o5": 52, "k2o": 0, "s": 0, "sinonimos": ["fosfato monoamonico", "map", "fma", "pma"]},
+      "fosfato_diamonico": {"n": 18, "p2o5": 46, "k2o": 0, "s": 0, "sinonimos": ["fosfato diamonico", "dap", "fda", "pda"]},
+      "superfosfato_triple": {"n": 0, "p2o5": 46, "k2o": 0, "s": 0, "sinonimos": ["superfosfato triple", "spt", "sft", "fosfato triple"]},
+      "superfosfato_simple": {"n": 0, "p2o5": 20, "k2o": 0, "s": 12, "sinonimos": ["superfosfato simple", "sps", "sfs"]},
+      "uan": {"n": 32, "p2o5": 0, "k2o": 0, "s": 0, "densidad_kg_l": 1.32, "sinonimos": ["uan", "uan 32", "solucion uan"]},
+      "nitrato_de_amonio_calcareo": {"n": 27, "p2o5": 0, "k2o": 0, "s": 0, "sinonimos": ["nitrato de amonio calcareo", "can", "nac"]},
+      "sulfato_de_amonio": {"n": 21, "p2o5": 0, "k2o": 0, "s": 24, "sinonimos": ["sulfato de amonio", "sam", "sa"]},
+      "tiosulfato_de_amonio": {"n": 12, "p2o5": 0, "k2o": 0, "s": 26, "densidad_kg_l": 1.32, "sinonimos": ["tiosulfato de amonio", "ats"]},
+      "yeso": {"n": 0, "p2o5": 0, "k2o": 0, "s": 18, "sinonimos": ["sulfato de calcio", "yeso agricola"]},
+      "cloruro_de_potasio": {"n": 0, "p2o5": 0, "k2o": 60, "s": 0, "sinonimos": ["cloruro de potasio", "kcl", "muriato de potasio"]}
+    }
+  }
+}

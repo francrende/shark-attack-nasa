@@ -18,7 +18,7 @@ services/        lógica: simulation_service, datos_lote (servicio único de dat
 providers/       clientes externos y cálculo de features: nasa_power, nasa_telemetry, srtm, soilgrids, enso,
                  features, cache, cache_supabase, regional, resiliencia, supabase_client
 providers/data/  respaldos versionados: climatologia_pampa.json, oni.ascii.txt, suelo_lotes_ejemplo.json
-sql/schema.sql   tablas profiles, fields, campaigns y provider_cache, con RLS por usuario
+sql/schema.sql   tablas profiles, fields, campaigns, labores y provider_cache, con RLS por usuario
 ```
 
 ## Endpoints (`/api/v1`)
@@ -26,6 +26,7 @@ sql/schema.sql   tablas profiles, fields, campaigns y provider_cache, con RLS po
 - `auth`: `POST /register`, `POST /login`, `GET /me`, `PATCH /me/provinces`.
 - `fields`: CRUD en `/fields` y `/fields/{id}`. Al crear o mover un campo se completan el suelo y la topografía.
 - `campaigns`: CRUD en `/fields/{field_id}/campaigns` y `GET …/{campaign_id}/seguimiento`.
+- `labores`: CRUD en `/fields/{field_id}/labores` y `GET /fields/{field_id}/balance-nutrientes` (cálculo en `ml/nutrientes.py`).
 - `POST /simulate`, `GET /telemetry` y `GET /historial`.
 
 La referencia completa está en `/docs`. Los endpoints con sesión usan `Authorization: Bearer <jwt de Supabase>` y leen con el token del usuario, así que RLS filtra solo. Solo la caché y la cola de reintentos usan la secret key.

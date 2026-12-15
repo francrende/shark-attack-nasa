@@ -23,6 +23,10 @@ Registrar las labores de cada lote (siembra, fertilización, pulverización, cos
 - **Sin fertilización cargada** no se inventa un manejo típico: el balance muestra solo lo exportado y la fijación, y la respuesta lo dice explícitamente.
 - El balance se muestra en la ficha del lote del módulo de gestión (FRONT-48), no en Info general.
 - La UI de carga de labores va en FRONT-48; esta tarea es solo backend y cálculo.
+- **Coeficientes preliminares.** El archivo `coeficientes_nutrientes.json` arranca con valores de referencia redondeados y `"estado": "pendiente_de_verificar"`; mientras no se transcriban de las fuentes y se pase a `"verificado"`, el balance lo avisa en `advertencias`. La camelina queda sin coeficientes (se excluye con motivo).
+- **Asignación de fertilizaciones sin campaña:** van a la campaña cuya siembra está más cerca, contando hasta 60 días antes de la siembra (fertilización de base) y hasta la cosecha.
+- **Origen de los nutrientes** (`nutrientes_origen`): si el usuario los carga a mano no se recalculan al editar producto o dosis; si salieron del catálogo, sí.
+- El alta de campañas no manda los campos vacíos, para que `cultivar` no rompa el alta si el SQL todavía no se aplicó en Supabase.
 
 ## Alcance por módulo
 
