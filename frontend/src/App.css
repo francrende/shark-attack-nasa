@@ -14,7 +14,7 @@
 }
 
 /* ==========================================================================
-   HEADER SÓLIDO #3A0C00 Y PESTAÑAS INTEGRADAS AL PANEL DERECHO (SUPERPUESTAS)
+   HEADER Y PESTAÑAS DEL PANEL DERECHO
    ========================================================================== */
 
 .top-navbar {
@@ -95,7 +95,7 @@ h1.brand-wordmark {
 }
 
 /* ==========================================================================
-   SPLIT-SCREEN MAIN LAYOUT (~60% MAPA / ~40% COMPONENTE DERECHO TIPO CARPETA)
+   SPLIT-SCREEN MAIN LAYOUT (~60% MAPA / ~40% PANEL DERECHO)
    ========================================================================== */
 
 .split-dashboard {
@@ -127,95 +127,90 @@ h1.brand-wordmark {
   z-index: 25;
 }
 
-/* PESTAÑAS INTEGRADAS AL BORDE SUPERIOR DEL COMPONENTE DERECHO, SUPERPUESTAS AL HEADER */
-.top-nav-tabs {
+/* PESTAÑAS DEL PANEL DERECHO: CONTROL SEGMENTADO; LA ACTIVA TOMA EL BLANCO DE LAS TARJETAS */
+.panel-tabs {
   display: flex;
-  align-items: flex-end;
-  justify-content: flex-start;
-  gap: 3px;
-  width: 100%;
-  max-width: 100%;
-  height: 44px;
-  margin-top: -44px;
-  padding: 0;
+  align-items: stretch;
+  gap: 4px;
+  margin: 16px 24px 0;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-folder-tab-inactive);
   flex-shrink: 0;
-  position: relative;
-  z-index: 30;
 }
 
-.nav-tab-btn {
+.panel-tab-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-width: 0;
-  height: 36px;
+  min-height: 38px;
   padding: 6px 12px;
-  border-radius: 10px 10px 0 0;
   border: none;
-  background-color: var(--color-folder-tab-inactive);
+  border-radius: var(--radius-sm);
+  background-color: transparent;
   color: var(--color-text);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
   cursor: pointer;
-  position: relative;
-  box-shadow: inset 0 -2px 4px rgba(34, 24, 28, 0.08);
-  transition: background-color 0.15s ease, color 0.15s ease, height 0.15s ease;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.nav-tab-btn svg {
+.panel-tab-btn svg {
   flex-shrink: 0;
 }
 
-.nav-tab-btn span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* Si falta ancho, el rótulo pasa a dos líneas en vez de cortarse con "…" */
+.panel-tab-btn span {
+  white-space: normal;
 }
 
-.nav-tab-btn:hover:not(:disabled):not(.active) {
+.panel-tab-btn:hover:not(.active) {
   background-color: var(--color-folder-tab-hover);
-  color: var(--color-text);
-  height: 39px;
 }
 
-.nav-tab-btn:focus-visible {
+.panel-tab-btn:focus-visible {
   outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
+  outline-offset: 1px;
 }
 
-.nav-tab-btn.active {
-  height: 44px;
-  margin-bottom: 0;
-  background-color: var(--color-folder-pane);
-  color: var(--color-text);
-  border: none;
+.panel-tab-btn.active {
+  background-color: var(--color-bg-card);
+  color: var(--color-primary-dark);
   font-weight: 800;
-  box-shadow: 0 -2px 8px rgba(34, 24, 28, 0.07);
-  z-index: 2;
+  box-shadow: var(--shadow-sm);
 }
 
-.nav-tab-btn.nav-tab-user {
-  flex: 0 0 auto;
-  margin-left: auto;
-  padding: 6px 12px;
+/* BOTÓN DE USUARIO EN EL HEADER: MARGEN PROPIO PARA NO TOCAR EL PADDING COMPARTIDO DEL HEADER */
+.header-user-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  margin-right: 16px;
+  border: none;
+  border-radius: 999px;
   background-color: var(--color-primary);
   color: var(--color-bg-card);
-  box-shadow: inset 0 -2px 4px rgba(34, 24, 28, 0.14);
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background-color 0.15s ease;
 }
 
-.nav-tab-btn.nav-tab-user:hover:not(:disabled):not(.active) {
+.header-user-btn:hover,
+.header-user-btn.active {
   background-color: var(--color-primary-light);
-  color: var(--color-bg-card);
-  height: 39px;
 }
 
-.nav-tab-btn.nav-tab-user.active {
-  height: 44px;
-  background-color: var(--color-primary-light);
-  color: var(--color-bg-card);
-  box-shadow: 0 -2px 8px rgba(75, 91, 45, 0.24);
+.header-user-btn:focus-visible {
+  outline: 2px solid var(--color-primary-dark);
+  outline-offset: 2px;
 }
 
 .right-folder-body {
@@ -2036,16 +2031,6 @@ h1.brand-wordmark {
    PESTAÑA INFORMACIÓN HISTÓRICA (LÍNEA DE TIEMPO 10 AÑOS + EVOLUCIÓN)
    ========================================================================== */
 
-.historical-year-hero-badge {
-  font-family: var(--font-mono);
-  font-size: 18px;
-  font-weight: 800;
-  padding: 6px 14px;
-  border-radius: var(--radius-md);
-  background-color: var(--color-terracotta);
-  color: var(--color-bg);
-}
-
 .year-timeline-box {
   display: flex;
   flex-direction: column;
@@ -2371,11 +2356,8 @@ h1.brand-wordmark {
     height: auto;
   }
 
-  .top-nav-tabs {
-    margin-top: 0;
-    background-color: var(--color-header-bg);
-    padding-top: 6px;
-    height: 46px;
+  .panel-tabs {
+    margin: 12px 16px 0;
   }
 
   .right-folder-body {

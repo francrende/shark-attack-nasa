@@ -220,10 +220,10 @@ export function CampaignConfigPanel({
       <div className="plan-action-footer">
         <span className="plan-status-hint">
           {!canPlan
-            ? 'Seleccione campaña y cultivo antecesor para consultar los datos históricos.'
+            ? 'Seleccione campaña y cultivo antecesor.'
             : isHistoricalReady
-              ? 'Datos históricos cargados. Presione Planificar para ver la recomendación.'
-              : 'Cargando datos históricos del lote...'}
+              ? ''
+              : 'Cargando datos históricos del lote…'}
         </span>
         <button
           type="button"
@@ -281,10 +281,6 @@ export function WhatIfPanel({
           </button>
         )}
       </div>
-
-      <p className="what-if-helper-text">
-        Evalúe escenarios más secos o más húmedos para analizar la respuesta del cultivo recomendado.
-      </p>
 
       <div className="what-if-box">
         <div className="what-if-sliders">

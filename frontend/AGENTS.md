@@ -38,7 +38,7 @@ Variables (`.env.local`, no se commitea): `VITE_API_URL` (por defecto `http://lo
   - **Info general:** estado del lote.
   - **Información histórica:** campañas reales desde 2006/07.
 - **Antes de las pestañas**, la pantalla *Selección de región* (5 provincias pampeanas). Se guarda en `profiles.provincias`, o solo en memoria en modo demo.
-- **Layout:** el mapa ocupa ~60 % a la izquierda y el panel ~40 % a la derecha, con pestañas tipo carpeta sobre el header. Por debajo de 860 px se apilan. El estado del mapa (lote, zoom) no se resetea al cambiar de pestaña.
+- **Layout:** el mapa ocupa ~60 % a la izquierda y el panel ~40 % a la derecha, con las pestañas como control segmentado arriba del panel (la activa en el blanco de las tarjetas; los rótulos pasan a dos líneas antes que cortarse). El botón de usuario va en el header, a la derecha. Por debajo de 860 px se apilan. El estado del mapa (lote, zoom) no se resetea al cambiar de pestaña.
 - Solo la campaña vigente está habilitada (regla en el AGENTS.md raíz).
 
 ## Diseño ("cuaderno de campo analógico-moderno")

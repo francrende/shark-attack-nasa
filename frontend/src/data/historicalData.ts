@@ -23,21 +23,21 @@ export const HISTORICAL_METRICS: HistoricalMetricMeta[] = [
     id: 'cultivos',
     label: 'Cosechas del lote y rinde de la zona',
     helperText:
-      'Lo que se sembró y cosechó en este lote según tus campañas guardadas, y cómo le fue a la zona cada campaña según el Ministerio de Agricultura (MAGyP).',
+      'Lo sembrado en este lote según sus campañas guardadas, y el rinde de la zona en cada campaña.',
     suggestedGibsLayer: 'modis_ndvi',
   },
   {
     id: 'lluvias',
     label: 'Lluvia por campaña',
     helperText:
-      'Lluvia total de julio a junio según NASA POWER (clima regional, no medido en el lote), contra lo normal del lugar.',
+      'Lluvia de julio a junio en la zona, contra lo normal. Es un dato regional, no medido en el lote.',
     suggestedGibsLayer: 'imerg_precip',
   },
   {
     id: 'suelo',
     label: 'Agua en las raíces',
     helperText:
-      'Humedad del suelo en la zona de raíces (NASA POWER): promedio de la campaña y el mes más seco, contra lo normal.',
+      'Promedio de la campaña y mes más seco, contra lo normal.',
     suggestedGibsLayer: 'smap_root_zone',
   },
 ]
