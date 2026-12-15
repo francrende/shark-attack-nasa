@@ -23,7 +23,7 @@ sql/schema.sql   tablas profiles, fields, campaigns y provider_cache, con RLS po
 
 ## Endpoints (`/api/v1`)
 
-- `auth`: `POST /register`, `POST /login`, `GET /me`, `PATCH /me/provinces`.
+- `auth`: `POST /register`, `POST /login`, `GET /me`, `PATCH /me` (nombre, email y contraseña; email y contraseña usan la secret key), `PATCH /me/provinces`.
 - `fields`: CRUD en `/fields` y `/fields/{id}`. Al crear o mover un campo se completan el suelo y la topografía.
 - `campaigns`: CRUD en `/fields/{field_id}/campaigns` y `GET …/{campaign_id}/seguimiento`.
 - `POST /simulate`, `GET /telemetry` y `GET /historial`.
