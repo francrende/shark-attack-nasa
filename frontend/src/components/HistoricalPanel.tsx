@@ -201,7 +201,6 @@ export function HistoricalPanel({
             <h2 className="section-title">Info. Histórica</h2>
             <p className="telemetry-lote-subtitle">{loteLabel}</p>
           </div>
-          {actual && <span className="historical-year-hero-badge">{actual.etiqueta}</span>}
         </div>
 
         {aviso && <AvisoEstadoDatos estado={aviso} onReintentar={onReintentar} />}
@@ -215,6 +214,7 @@ export function HistoricalPanel({
                   <Calendar size={14} />
                   <span>
                     Campaña (julio a junio): <strong>{actual?.etiqueta}</strong>
+                    {actual && !actual.completa && ' (en curso)'}
                   </span>
                 </div>
                 <button type="button" className="play-timeline-btn" onClick={() => setIsPlaying((p) => !p)}>
@@ -259,7 +259,6 @@ export function HistoricalPanel({
       {actual && (
         <section className="panel-section historical-series-section">
           <div className="selected-year-summary-card">
-            <span className="winner-kicker">Campaña {actual.etiqueta}{actual.completa ? '' : ' (en curso)'}</span>
             <h3 className="selected-year-crop-title">
               {nivel ? TEXTO_NIVEL_LLUVIA[nivel] : 'Campaña en curso'}
             </h3>

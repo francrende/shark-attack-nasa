@@ -70,7 +70,7 @@ export function RegistrarSiembraForm({ onRegistrar }: RegistrarSiembraFormProps)
     return (
       <section className="panel-section seguimiento-section">
         <p className="seg-invitacion">
-          ¿Ya sembraste este lote? Registrá la siembra para seguir cómo viene la campaña semana a semana.
+          Registre la siembra para seguir la campaña semana a semana.
         </p>
         <button type="button" className="aviso-reintentar" onClick={() => setAbierto(true)}>
           <Sprout size={14} aria-hidden="true" />

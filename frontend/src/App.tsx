@@ -106,6 +106,12 @@ import {
 } from './utils/geo'
 
 export type NavTabId = 'planificacion' | 'info_general' | 'historico'
+
+const PANEL_TABS = [
+  { id: 'planificacion', label: 'Planificación de campaña', Icono: Compass },
+  { id: 'info_general', label: 'Info. General', Icono: Info },
+  { id: 'historico', label: 'Info. Histórica', Icono: History },
+] as const satisfies ReadonlyArray<{ id: NavTabId; label: string; Icono: typeof Compass }>
 type AuthStatus = 'checking' | 'authenticated' | 'demo' | 'unauthenticated'
 
 /** Filtra los ids de provincias persistidos dejando solo los habilitados (Región Pampeana). */
@@ -1334,9 +1340,33 @@ export function App() {
         <div className="top-navbar-left">
           <BrandBlock />
         </div>
+        <button
+          type="button"
+          className={`header-user-btn ${settingsScope === 'user' ? 'active' : ''}`}
+          onClick={() => {
+            if (authStatus === 'demo') {
+              handleLogout()
+            } else {
+              setProvincesError(null)
+              setSettingsScope('user')
+            }
+          }}
+          aria-label={
+            authStatus === 'demo'
+              ? 'Iniciar sesión o crear cuenta'
+              : 'Cuenta de usuario e idioma'
+          }
+          title={
+            authStatus === 'demo'
+              ? 'Iniciar sesión o crear cuenta'
+              : 'Usuario e idioma'
+          }
+        >
+          <User size={18} aria-hidden="true" />
+        </button>
       </header>
 
-      {/* CONTENIDO PRINCIPAL (MAPA ~60% IZQ + CARPETA DERECHA ~40% CON PESTAÑAS SUPERPUESTAS AL HEADER) */}
+      {/* CONTENIDO PRINCIPAL (MAPA ~60% IZQ + PANEL DERECHO ~40% CON SUS PESTAÑAS) */}
       <main className="split-dashboard">
         <section className="left-map-pane">
           <FieldsSubheader
@@ -1390,67 +1420,22 @@ export function App() {
         </section>
 
         <aside className="right-analysis-pane">
-          <nav className="top-nav-tabs" aria-label="Navegación del panel derecho">
-            <button
-              type="button"
-              className={`nav-tab-btn ${activeTab === 'planificacion' && settingsScope !== 'user' ? 'active' : ''}`}
-              onClick={() => {
-                setSettingsScope(null)
-                setActiveTab('planificacion')
-              }}
-            >
-              <Compass size={14} />
-              <span>Planificación de campaña</span>
-            </button>
-
-            <button
-              type="button"
-              className={`nav-tab-btn ${activeTab === 'info_general' && settingsScope !== 'user' ? 'active' : ''}`}
-              onClick={() => {
-                setSettingsScope(null)
-                setActiveTab('info_general')
-              }}
-            >
-              <Info size={14} />
-              <span>Info. General</span>
-            </button>
-
-            <button
-              type="button"
-              className={`nav-tab-btn ${activeTab === 'historico' && settingsScope !== 'user' ? 'active' : ''}`}
-              onClick={() => {
-                setSettingsScope(null)
-                setActiveTab('historico')
-              }}
-            >
-              <History size={14} />
-              <span>Info. Histórica</span>
-            </button>
-
-            <button
-              type="button"
-              className={`nav-tab-btn nav-tab-user ${settingsScope === 'user' ? 'active' : ''}`}
-              onClick={() => {
-                if (authStatus === 'demo') {
-                  handleLogout()
-                } else {
-                  setProvincesError(null)
-                  setSettingsScope('user')
-                }
-              }}
-              aria-label={
-                authStatus === 'demo'
-                  ? 'Iniciar sesión o crear cuenta'
-                  : 'Cuenta de usuario e idioma'
-              }
-              title={
-                authStatus === 'demo'
-                  ? 'Iniciar sesión o crear cuenta'
-                  : 'Usuario e idioma'
-              }
-            >
-              <User size={15} aria-hidden="true" />
-            </button>
+          <nav className="panel-tabs" aria-label="Secciones del panel">
+            {PANEL_TABS.map(({ id, label, Icono }) => (
+              <button
+                key={id}
+                type="button"
+                className={`panel-tab-btn ${activeTab === id ? 'active' : ''}`}
+                aria-current={activeTab === id ? 'page' : undefined}
+                onClick={() => {
+                  setSettingsScope(null)
+                  setActiveTab(id)
+                }}
+              >
+                <Icono size={14} aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            ))}
           </nav>
 
           <div className="right-folder-body">
@@ -1509,17 +1494,6 @@ export function App() {
                   onPlan={handlePlan}
                 />
 
-                {!hasPlanned && (
-                  <section className="panel-section empty-rotation-card">
-                    <span className="section-eyebrow">ESTRATEGIA DE ROTACIÓN</span>
-                    <p className="empty-rotation-text">
-                      {!isRotationReady
-                        ? 'Seleccione el tipo de campaña y el cultivo antecesor para consultar los datos históricos.'
-                        : 'Elija la prioridad de manejo y presione "Planificar" para generar la recomendación de cultivo.'}
-                    </p>
-                  </section>
-                )}
-
                 {hasPlanned && avisoDatos && (
                   <AvisoEstadoDatos
                     estado={avisoDatos}
@@ -1570,7 +1544,7 @@ export function App() {
 
                     {avisoDatos?.tipo === 'sin_conexion' ? (
                       <section className="panel-section what-if-sin-conexion">
-                        <p>Necesitás conexión para simular escenarios.</p>
+                        <p>Se necesita conexión para simular escenarios.</p>
                       </section>
                     ) : (
                       <WhatIfPanel
