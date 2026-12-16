@@ -384,6 +384,101 @@ export interface FichaLoteResponse {
 }
 
 // ============================================================================
+// IMPORTADOR DE PLANILLAS (módulo de gestión)
+// ============================================================================
+
+export type TipoImportacion =
+  | 'analisis_suelo'
+  | 'mediciones_humedad'
+  | 'lluvias'
+  | 'gastos'
+  | 'labores'
+  | 'registros'
+export type EstadoImportacion = 'vista_previa' | 'confirmada' | 'deshecha'
+export type FormatoHoja = 'largo' | 'lluvia_diaria' | 'lluvia_mensual'
+
+export interface ColumnaImportacion {
+  indice: number
+  encabezado: string
+  /** Campo destino; null = la columna se guarda igual, en los datos adicionales. */
+  campo: string | null
+  /** 1 = coincidencia exacta; menos = parecida, conviene revisarla. */
+  confianza: number | null
+  ejemplos: string[]
+}
+
+export interface CampoImportacion {
+  campo: string
+  etiqueta: string
+  requerido: boolean
+  clase: string
+  opciones: string[] | null
+  ayuda: string | null
+}
+
+export interface HojaImportacion {
+  nombre: string
+  incluir: boolean
+  tipo: TipoImportacion
+  tipo_detectado: TipoImportacion
+  formato: FormatoHoja
+  fila_encabezado: number | null
+  columnas: ColumnaImportacion[]
+  campos_disponibles: CampoImportacion[]
+  valores_fijos: Record<string, unknown>
+  faltantes: CampoImportacion[]
+  total_filas: number
+  filas_validas: number
+  muestra: { fila: number; lote: string | null; datos: Record<string, unknown> }[]
+  errores: { fila: number; mensaje: string }[]
+  errores_total: number
+  avisos: string[]
+}
+
+/** Vista previa, revisión o resultado de confirmar una importación. */
+export interface ImportacionResponse {
+  id: string
+  archivo_nombre: string
+  estado: EstadoImportacion
+  field_id: string | null
+  created_at: string
+  filas_ok: number
+  filas_error: number
+  hojas: HojaImportacion[]
+  tipos_disponibles: { tipo: TipoImportacion; etiqueta: string }[]
+  insertados: Partial<Record<TipoImportacion, number>>
+  avisos: string[]
+}
+
+export interface ImportacionResumen {
+  id: string
+  archivo_nombre: string
+  estado: EstadoImportacion
+  field_id: string | null
+  tipos: TipoImportacion[]
+  filas_ok: number
+  filas_error: number
+  insertados: Partial<Record<TipoImportacion, number>>
+  created_at: string
+  confirmada_at: string | null
+  deshecha_at: string | null
+}
+
+export interface RevisionHoja {
+  nombre: string
+  incluir?: boolean
+  tipo?: TipoImportacion | null
+  /** Índice de columna (como texto) -> campo destino, o null para los datos adicionales. */
+  mapeo?: Record<string, string | null> | null
+  valores_fijos?: Record<string, unknown>
+}
+
+export interface RevisionImportacion {
+  field_id?: string | null
+  hojas?: RevisionHoja[]
+}
+
+// ============================================================================
 // SEGUIMIENTO DE CAMPAÑA (BACK-29 / ML-18)
 // ============================================================================
 

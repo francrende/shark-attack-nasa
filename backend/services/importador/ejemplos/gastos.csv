@@ -1,0 +1,8 @@
+Fecha;Rubro;Concepto;Proveedor;Importe (US$/ha);Observaciones;Comprobante
+15/10/2024;Semillas;Soja grupo 4 tratada;Semillería Ejemplo;85,50;;FC-0001
+20/10/2024;Fertilizantes;Superfosfato simple;Agronomía Ejemplo;62,00;Base;FC-0002
+02/11/2024;Contratista;Siembra directa;Servicios Ejemplo;45,00;;FC-0003
+15/12/2024;Herbicidas;Glifosato + 2,4D;Agronomía Ejemplo;18,75;Barbecho;FC-0004
+10/04/2025;Cosecha;Trilla;Servicios Ejemplo;1.250,00;Revisar: total y no por ha;FC-0005
+12/04/2025;Varios de campo;Combustible;Estación Ejemplo;12,30;;FC-0006
+15/04/2025;Flete;Flete a puerto;Transporte Ejemplo;abc;;FC-0007

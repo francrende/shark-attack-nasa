@@ -1001,3 +1001,115 @@ class FichaLoteResponse(BaseModel):
     cantidades: dict[str, int]
     datos_faltantes: list[str]
     advertencias: list[str]
+
+
+# ---------------------------------------------------------------------------
+# Importador de planillas (módulo de gestión)
+# ---------------------------------------------------------------------------
+
+TipoImportacion = Literal["analisis_suelo", "mediciones_humedad", "lluvias", "gastos", "labores", "registros"]
+EstadoImportacion = Literal["vista_previa", "confirmada", "deshecha"]
+FormatoHoja = Literal["largo", "lluvia_diaria", "lluvia_mensual"]
+
+
+class ColumnaImportacion(BaseModel):
+    indice: int
+    encabezado: str
+    # Campo destino; None = la columna se guarda igual, en los datos adicionales del registro.
+    campo: str | None = None
+    # 1 = coincidencia exacta del encabezado; menos = parecida, conviene revisarla.
+    confianza: float | None = None
+    ejemplos: list[str] = Field(default_factory=list)
+
+
+class CampoImportacion(BaseModel):
+    campo: str
+    etiqueta: str
+    requerido: bool
+    clase: str
+    opciones: list[str] | None = None
+    ayuda: str | None = None
+
+
+class FilaMuestra(BaseModel):
+    fila: int
+    lote: str | None = None
+    datos: dict[str, Any]
+
+
+class ErrorFila(BaseModel):
+    fila: int
+    mensaje: str
+
+
+class HojaImportacion(BaseModel):
+    nombre: str
+    incluir: bool = True
+    tipo: TipoImportacion
+    tipo_detectado: TipoImportacion
+    formato: FormatoHoja
+    fila_encabezado: int | None = None
+    columnas: list[ColumnaImportacion]
+    campos_disponibles: list[CampoImportacion]
+    valores_fijos: dict[str, Any]
+    faltantes: list[CampoImportacion]
+    total_filas: int
+    filas_validas: int
+    muestra: list[FilaMuestra]
+    errores: list[ErrorFila]
+    errores_total: int
+    avisos: list[str]
+
+
+class TipoImportacionOpcion(BaseModel):
+    tipo: TipoImportacion
+    etiqueta: str
+
+
+class ImportacionResponse(BaseModel):
+    id: UUID
+    archivo_nombre: str
+    estado: EstadoImportacion
+    field_id: UUID | None = None
+    created_at: datetime
+    filas_ok: int = 0
+    filas_error: int = 0
+    hojas: list[HojaImportacion]
+    tipos_disponibles: list[TipoImportacionOpcion]
+    # Lo que pasó al confirmar: cuántos registros quedaron por tipo y avisos (por ejemplo, lluvias repetidas).
+    insertados: dict[str, int] = Field(default_factory=dict)
+    avisos: list[str] = Field(default_factory=list)
+
+
+class ImportacionResumen(BaseModel):
+    id: UUID
+    archivo_nombre: str
+    estado: EstadoImportacion
+    field_id: UUID | None = None
+    tipos: list[TipoImportacion] = Field(default_factory=list)
+    filas_ok: int = 0
+    filas_error: int = 0
+    insertados: dict[str, int] = Field(default_factory=dict)
+    created_at: datetime
+    confirmada_at: datetime | None = None
+    deshecha_at: datetime | None = None
+
+
+class RevisionHoja(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nombre: str
+    incluir: bool = True
+    tipo: TipoImportacion | None = None
+    # Índice de columna (como texto) -> campo destino, o None para guardarla en los datos adicionales.
+    mapeo: dict[str, str | None] | None = None
+    valores_fijos: dict[str, Any] = Field(default_factory=dict)
+
+
+class RevisionImportacion(BaseModel):
+    """Correcciones del usuario sobre la vista previa. Lo que no se manda queda como estaba."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field_id: UUID | None = None
+    hojas: list[RevisionHoja] = Field(default_factory=list)

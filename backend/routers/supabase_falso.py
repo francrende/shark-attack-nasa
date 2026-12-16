@@ -1,6 +1,7 @@
 """Supabase simulado en memoria para los tests de routers (sin red ni base real).
 
-Soporta lo que usan los routers: select, eq, gte, lte, order, maybe_single, insert, update y delete.
+Soporta lo que usan los routers: select, eq, neq, gte, lte, lt, order, limit, maybe_single, insert
+(una fila o una lista), update y delete.
 """
 
 from __future__ import annotations
@@ -25,6 +26,17 @@ class ConsultaFalsa:
 
     def eq(self, col, val):
         self.filtros.append(("eq", col, str(val)))
+        return self
+
+    def neq(self, col, val):
+        self.filtros.append(("neq", col, str(val)))
+        return self
+
+    def lt(self, col, val):
+        self.filtros.append(("lt", col, str(val)))
+        return self
+
+    def limit(self, *_a, **_k):
         return self
 
     def gte(self, col, val):
@@ -54,7 +66,10 @@ class ConsultaFalsa:
     def _cumple(self, fila: dict) -> bool:
         for op, col, val in self.filtros:
             actual = str(fila.get(col))
-            if (op == "eq" and actual != val) or (op == "gte" and actual < val) or (op == "lte" and actual > val):
+            if (
+                (op == "eq" and actual != val) or (op == "neq" and actual == val)
+                or (op == "gte" and actual < val) or (op == "lte" and actual > val) or (op == "lt" and actual >= val)
+            ):
                 return False
         return True
 
@@ -62,9 +77,12 @@ class ConsultaFalsa:
         filas = self.db[self.tabla]
         match = [f for f in filas if self._cumple(f)]
         if self.op == "insert":
-            fila = {"id": next(_ids), "created_at": "2026-12-15T00:00:00+00:00", "importacion_id": None, **self.payload}
-            filas.append(fila)
-            match = [fila]
+            payloads = self.payload if isinstance(self.payload, list) else [self.payload]
+            match = []
+            for payload in payloads:
+                fila = {"id": next(_ids), "created_at": "2026-12-15T00:00:00+00:00", "importacion_id": None, **payload}
+                filas.append(fila)
+                match.append(fila)
         elif self.op == "update":
             for f in match:
                 f.update(self.payload)
