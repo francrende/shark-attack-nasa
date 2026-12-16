@@ -3,6 +3,7 @@ import {
   ClipboardList,
   Coins,
   Droplets,
+  FileSpreadsheet,
   FlaskConical,
   LayoutList,
   Map as MapIcon,
@@ -52,6 +53,7 @@ interface Props {
   token: string
   lote: UserField
   onVerEnMapa: () => void
+  onImportar: () => void
 }
 
 function Metrica({ etiqueta, valor, lectura }: { etiqueta: string; valor: string; lectura?: string }) {
@@ -73,7 +75,7 @@ function Tarjeta({ titulo, children }: { titulo: string; children: ReactNode }) 
   )
 }
 
-export function FichaLote({ token, lote, onVerEnMapa }: Props) {
+export function FichaLote({ token, lote, onVerEnMapa, onImportar }: Props) {
   const [ficha, setFicha] = useState<FichaLoteResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pestana, setPestana] = useState<PestanaId>('resumen')
@@ -106,10 +108,16 @@ export function FichaLote({ token, lote, onVerEnMapa }: Props) {
             {lote.departamento_nombre ? ` · ${lote.departamento_nombre}` : ''}
           </p>
         </div>
-        <button type="button" className="gestion-btn-secundario" onClick={onVerEnMapa}>
-          <MapIcon size={15} aria-hidden="true" />
-          <span>Ver en el mapa</span>
-        </button>
+        <div className="ficha-lote-acciones">
+          <button type="button" className="gestion-btn-secundario" onClick={onImportar}>
+            <FileSpreadsheet size={15} aria-hidden="true" />
+            <span>Importar planilla</span>
+          </button>
+          <button type="button" className="gestion-btn-secundario" onClick={onVerEnMapa}>
+            <MapIcon size={15} aria-hidden="true" />
+            <span>Ver en el mapa</span>
+          </button>
+        </div>
       </header>
 
       <nav className="gestion-tabs" aria-label="Secciones del lote">

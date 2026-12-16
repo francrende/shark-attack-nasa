@@ -47,7 +47,12 @@ export function clearStoredAuthToken(): void {
   }
 }
 
-function parseErrorMessage(payload: unknown, fallback: string): string {
+/** URL completa de una ruta del backend, para los pedidos que no son JSON (archivos). */
+export function urlBackend(path: string): string {
+  return `${API_BASE_URL}${path}`
+}
+
+export function parseErrorMessage(payload: unknown, fallback: string): string {
   if (!payload || typeof payload !== 'object') {
     return fallback
   }
