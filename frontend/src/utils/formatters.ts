@@ -160,3 +160,36 @@ export function kgHaAQq(kg: number): number {
 export function formatQq(kg: number): string {
   return `${Math.round(kgHaAQq(kg))} qq/ha`
 }
+
+const NUMERO_AR = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 })
+const ENTERO_AR = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 })
+
+/** 1234.5 → "1.234,5" (separadores argentinos, hasta 1 decimal). */
+export function formatNumero(valor: number): string {
+  return NUMERO_AR.format(valor)
+}
+
+/** 85 → "85 mm". */
+export function formatMm(mm: number): string {
+  return `${ENTERO_AR.format(mm)} mm`
+}
+
+/** Monto en su moneda, sin convertir: "US$ 1.250" o "$ 980.000". */
+export function formatMonto(monto: number, moneda: 'ARS' | 'USD'): string {
+  return `${moneda === 'USD' ? 'US$' : '$'} ${ENTERO_AR.format(monto)}`
+}
+
+/** Saldo con signo: "+12 kg/ha" o "−70 kg/ha". */
+export function formatSaldoKgHa(valor: number): string {
+  const redondeado = Math.round(valor)
+  if (redondeado > 0) return `+${ENTERO_AR.format(redondeado)} kg/ha`
+  if (redondeado < 0) return `−${ENTERO_AR.format(Math.abs(redondeado))} kg/ha`
+  return '0 kg/ha'
+}
+
+/** "2026-03" → "mar. 2026". */
+export function formatMesAnio(mesIso: string): string {
+  const [anio, mes] = mesIso.split('-').map(Number)
+  if (!anio || !mes || mes < 1 || mes > 12) return mesIso
+  return `${MESES_CORTOS[mes - 1]} ${anio}`
+}
