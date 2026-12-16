@@ -20,7 +20,7 @@ providers/       clientes externos y cálculo de features: nasa_power, nasa_tele
 providers/data/  respaldos versionados: climatologia_pampa.json, oni.ascii.txt, suelo_lotes_ejemplo.json
 sql/schema.sql   esquema completo; sql/migraciones/ los cambios para bases existentes. Tablas profiles,
                  fields, campaigns, labores, registros del lote (analisis_suelo, mediciones_humedad, lluvias,
-                 gastos, registros) y provider_cache, con RLS por usuario
+                 gastos, registros), importaciones y provider_cache, con RLS por usuario
 ```
 
 ## Endpoints (`/api/v1`)
@@ -30,6 +30,7 @@ sql/schema.sql   esquema completo; sql/migraciones/ los cambios para bases exist
 - `campaigns`: CRUD en `/fields/{field_id}/campaigns` y `GET …/{campaign_id}/seguimiento`.
 - `labores`: CRUD en `/fields/{field_id}/labores` y `GET /fields/{field_id}/balance-nutrientes` (cálculo en `ml/nutrientes.py`).
 - Registros del lote: CRUD en `/fields/{field_id}/analisis-suelo`, `/humedad`, `/lluvias`, `/gastos` y `/registros` (una sola fábrica en `routers/registros.py`), y `GET /fields/{field_id}/ficha` con todo junto.
+- `importaciones`: importador de planillas .xlsx/.csv en `/importaciones` (vista previa, revisar, confirmar, deshacer con `DELETE`, historial y plantillas públicas). La lógica es pura y vive en `services/importador/` (sinónimos como datos en `sinonimos.py`; `analisis.py` arma el resultado de cada hoja). Las planillas de `services/importador/ejemplos/` se regeneran con `generar_ejemplos.py`.
 - `POST /simulate`, `GET /telemetry` y `GET /historial`.
 
 La referencia completa está en `/docs`. Los endpoints con sesión usan `Authorization: Bearer <jwt de Supabase>` y leen con el token del usuario, así que RLS filtra solo. Solo la caché y la cola de reintentos usan la secret key.
