@@ -386,6 +386,151 @@ class BalanceNutrientesResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Registros del lote: análisis de suelo, humedad, lluvias, gastos y registro libre
+# ---------------------------------------------------------------------------
+
+P_METODOS = ("bray_1", "olsen", "mehlich_3", "otro")
+CATEGORIAS_GASTO = (
+    "semilla", "fertilizante", "agroquimicos", "labores", "cosecha", "flete",
+    "comercializacion", "arrendamiento", "seguro", "estructura", "otros",
+)
+PMetodo = Literal["bray_1", "olsen", "mehlich_3", "otro"]
+TipoHumedad = Literal["volumetrica", "gravimetrica"]
+CategoriaGasto = Literal[
+    "semilla", "fertilizante", "agroquimicos", "labores", "cosecha", "flete",
+    "comercializacion", "arrendamiento", "seguro", "estructura", "otros",
+]
+Moneda = Literal["ARS", "USD"]
+
+
+class _RegistroLoteBase(BaseModel):
+    """Columnas comunes de los registros del lote. Los campos desconocidos van a ``extra``."""
+
+    model_config = ConfigDict(extra="allow")
+
+    fecha: date
+    campaign_id: UUID | None = None
+    notas: str | None = Field(default=None, max_length=1000)
+    extra: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _desconocidos_a_extra(self):
+        desconocidos = self.__pydantic_extra__ or {}
+        if desconocidos:
+            self.extra = {**(self.extra or {}), **desconocidos}
+            self.__pydantic_extra__ = {}
+        return self
+
+
+class _ConProfundidad(BaseModel):
+    profundidad_desde_cm: float | None = Field(default=None, ge=0, le=500)
+    profundidad_hasta_cm: float | None = Field(default=None, ge=0, le=500)
+
+    @model_validator(mode="after")
+    def _profundidad_ordenada(self):
+        desde, hasta = self.profundidad_desde_cm, self.profundidad_hasta_cm
+        if desde is not None and hasta is not None and hasta < desde:
+            raise ValueError("La profundidad final no puede ser menor que la inicial.")
+        return self
+
+
+class AnalisisSueloCreate(_RegistroLoteBase, _ConProfundidad):
+    laboratorio: str | None = Field(default=None, max_length=120)
+    p_ppm: float | None = Field(default=None, ge=0, le=1000)
+    p_metodo: PMetodo | None = "bray_1"
+    n_nitratos_ppm: float | None = Field(default=None, ge=0, le=1000)
+    materia_organica_pct: float | None = Field(default=None, ge=0, le=100)
+    carbono_organico_pct: float | None = Field(default=None, ge=0, le=100)
+    ph: float | None = Field(default=None, ge=0, le=14)
+    k_ppm: float | None = Field(default=None, ge=0, le=10000)
+    s_sulfatos_ppm: float | None = Field(default=None, ge=0, le=1000)
+    zn_ppm: float | None = Field(default=None, ge=0, le=1000)
+    cic_cmol_kg: float | None = Field(default=None, ge=0, le=200)
+    conductividad_ds_m: float | None = Field(default=None, ge=0, le=100)
+
+
+class MedicionHumedadCreate(_RegistroLoteBase, _ConProfundidad):
+    humedad_pct: float | None = Field(default=None, ge=0, le=100)
+    tipo_humedad: TipoHumedad | None = None
+    agua_util_mm: float | None = Field(default=None, ge=0, le=2000)
+    metodo: str | None = Field(default=None, max_length=80)
+
+
+class LluviaCreate(_RegistroLoteBase):
+    mm: float = Field(ge=0, le=500)
+    fuente: str = Field(default="pluviometro", min_length=1, max_length=60)
+
+
+class GastoCreate(_RegistroLoteBase):
+    categoria: CategoriaGasto
+    descripcion: str | None = Field(default=None, max_length=300)
+    monto: float = Field(ge=0, le=1e12)
+    moneda: Moneda
+    # True: el monto es por hectárea; False: es el total del lote.
+    por_hectarea: bool = False
+    proveedor: str | None = Field(default=None, max_length=120)
+
+
+class RegistroLibreCreate(_RegistroLoteBase):
+    tipo: str = Field(min_length=1, max_length=80)
+    titulo: str | None = Field(default=None, max_length=200)
+    datos: dict[str, Any] = Field(default_factory=dict)
+
+
+def _version_parcial(modelo: type[BaseModel], nombre: str) -> type[BaseModel]:
+    """Copia de ``modelo`` con todos los campos opcionales, para los PATCH.
+
+    Conserva rangos y validadores; un campo omitido no se toca.
+    """
+    import copy
+
+    from pydantic import create_model
+
+    campos: dict[str, Any] = {}
+    for clave, info in modelo.model_fields.items():
+        info_parcial = copy.deepcopy(info)
+        info_parcial.default = None
+        info_parcial.default_factory = None
+        campos[clave] = (info.annotation | None, info_parcial)
+    return create_model(nombre, __base__=modelo, **campos)
+
+
+AnalisisSueloUpdate = _version_parcial(AnalisisSueloCreate, "AnalisisSueloUpdate")
+MedicionHumedadUpdate = _version_parcial(MedicionHumedadCreate, "MedicionHumedadUpdate")
+LluviaUpdate = _version_parcial(LluviaCreate, "LluviaUpdate")
+GastoUpdate = _version_parcial(GastoCreate, "GastoUpdate")
+RegistroLibreUpdate = _version_parcial(RegistroLibreCreate, "RegistroLibreUpdate")
+
+
+class _RegistroLoteRespuesta(BaseModel):
+    id: UUID
+    field_id: UUID
+    user_id: UUID
+    importacion_id: UUID | None = None
+    created_at: datetime
+
+
+class AnalisisSueloResponse(AnalisisSueloCreate, _RegistroLoteRespuesta):
+    model_config = ConfigDict(extra="ignore")
+
+
+class MedicionHumedadResponse(MedicionHumedadCreate, _RegistroLoteRespuesta):
+    model_config = ConfigDict(extra="ignore")
+
+
+class LluviaResponse(LluviaCreate, _RegistroLoteRespuesta):
+    model_config = ConfigDict(extra="ignore")
+
+
+class GastoResponse(GastoCreate, _RegistroLoteRespuesta):
+    model_config = ConfigDict(extra="ignore")
+
+
+class RegistroLibreResponse(RegistroLibreCreate, _RegistroLoteRespuesta):
+    model_config = ConfigDict(extra="ignore")
+
+
+# ---------------------------------------------------------------------------
 # Simulación / ML — Request (POST /api/v1/simulate)
 # ---------------------------------------------------------------------------
 
@@ -794,3 +939,65 @@ class HistorialResponse(BaseModel):
     normales: NormalesHistorialOut
     campanas: list[CampanaHistorialOut]
     advertencias: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Ficha del lote (GET /api/v1/fields/{field_id}/ficha)
+# ---------------------------------------------------------------------------
+
+
+class ResumenSuelo(BaseModel):
+    ultimo_analisis: AnalisisSueloResponse | None = None
+    analisis: list[AnalisisSueloResponse]
+
+
+class LluviaMensual(BaseModel):
+    mes: str  # "AAAA-MM"
+    mm: float
+
+
+class ResumenLluvias(BaseModel):
+    # None = no hay registros en ese período (no es lo mismo que 0 mm).
+    mm_ultimos_30_dias: float | None = None
+    mm_campana_en_curso: float | None = None
+    por_mes: list[LluviaMensual]
+    fecha_ultimo_registro: date | None = None
+    ultimas: list[LluviaResponse]
+
+
+class TotalGasto(BaseModel):
+    campaign_id: UUID | None = None
+    moneda: Moneda
+    categoria: CategoriaGasto
+    # None = falta la superficie del lote para pasar entre total y por hectárea.
+    total_lote: float | None = None
+    por_ha: float | None = None
+    cantidad: int
+
+
+class ResumenGastos(BaseModel):
+    totales: list[TotalGasto]
+    ultimos: list[GastoResponse]
+
+
+class ResumenRegistros(BaseModel):
+    por_tipo: dict[str, int]
+    ultimos: list[RegistroLibreResponse]
+
+
+class FichaLoteResponse(BaseModel):
+    """Todo lo cargado de un lote en una sola respuesta, sin llamar a servicios externos."""
+
+    lote: FieldResponse
+    campanas: list[CampaignResponse]
+    campana_en_curso: CampaignResponse | None = None
+    labores: list[LaborResponse]
+    balance_nutrientes: BalanceNutrientesResponse
+    suelo: ResumenSuelo
+    humedad: list[MedicionHumedadResponse]
+    lluvias: ResumenLluvias
+    gastos: ResumenGastos
+    registros: ResumenRegistros
+    cantidades: dict[str, int]
+    datos_faltantes: list[str]
+    advertencias: list[str]

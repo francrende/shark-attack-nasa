@@ -254,6 +254,136 @@ export interface BalanceNutrientesResponse {
 }
 
 // ============================================================================
+// REGISTROS DEL LOTE Y FICHA (BACK-37, módulo de gestión)
+// ============================================================================
+
+/** Columnas comunes de los registros del lote. Los campos desconocidos van a `extra`. */
+interface RegistroLoteBase {
+  fecha: string
+  campaign_id?: string | null
+  notas?: string | null
+  extra?: Record<string, unknown>
+}
+
+interface RegistroLoteGuardado {
+  id: string
+  field_id: string
+  user_id: string
+  importacion_id: string | null
+  created_at: string
+}
+
+export type PMetodo = 'bray_1' | 'olsen' | 'mehlich_3' | 'otro'
+export type TipoHumedad = 'volumetrica' | 'gravimetrica'
+export type CategoriaGasto =
+  | 'semilla'
+  | 'fertilizante'
+  | 'agroquimicos'
+  | 'labores'
+  | 'cosecha'
+  | 'flete'
+  | 'comercializacion'
+  | 'arrendamiento'
+  | 'seguro'
+  | 'estructura'
+  | 'otros'
+export type Moneda = 'ARS' | 'USD'
+
+/** /api/v1/fields/{id}/analisis-suelo */
+export interface AnalisisSueloCreateRequest extends RegistroLoteBase {
+  profundidad_desde_cm?: number | null
+  profundidad_hasta_cm?: number | null
+  laboratorio?: string | null
+  p_ppm?: number | null
+  p_metodo?: PMetodo | null
+  n_nitratos_ppm?: number | null
+  materia_organica_pct?: number | null
+  carbono_organico_pct?: number | null
+  ph?: number | null
+  k_ppm?: number | null
+  s_sulfatos_ppm?: number | null
+  zn_ppm?: number | null
+  cic_cmol_kg?: number | null
+  conductividad_ds_m?: number | null
+}
+
+/** /api/v1/fields/{id}/humedad */
+export interface MedicionHumedadCreateRequest extends RegistroLoteBase {
+  profundidad_desde_cm?: number | null
+  profundidad_hasta_cm?: number | null
+  humedad_pct?: number | null
+  tipo_humedad?: TipoHumedad | null
+  agua_util_mm?: number | null
+  metodo?: string | null
+}
+
+/** /api/v1/fields/{id}/lluvias. Cargar otra lluvia con la misma fecha y fuente la actualiza. */
+export interface LluviaCreateRequest extends RegistroLoteBase {
+  mm: number
+  fuente?: string
+}
+
+/** /api/v1/fields/{id}/gastos. Pesos y dólares no se convierten. */
+export interface GastoCreateRequest extends RegistroLoteBase {
+  categoria: CategoriaGasto
+  descripcion?: string | null
+  monto: number
+  moneda: Moneda
+  /** true: el monto es por hectárea; false (por defecto): es el total del lote. */
+  por_hectarea?: boolean
+  proveedor?: string | null
+}
+
+/** /api/v1/fields/{id}/registros: registro libre para cualquier otro dato. */
+export interface RegistroLibreCreateRequest extends RegistroLoteBase {
+  tipo: string
+  titulo?: string | null
+  datos?: Record<string, unknown>
+}
+
+export type AnalisisSuelo = Required<AnalisisSueloCreateRequest> & RegistroLoteGuardado
+export type MedicionHumedad = Required<MedicionHumedadCreateRequest> & RegistroLoteGuardado
+export type Lluvia = Required<LluviaCreateRequest> & RegistroLoteGuardado
+export type Gasto = Required<GastoCreateRequest> & RegistroLoteGuardado
+export type RegistroLibre = Required<RegistroLibreCreateRequest> & RegistroLoteGuardado
+
+export interface ResumenLluvias {
+  /** null = no hay registros en ese período (no es lo mismo que 0 mm). */
+  mm_ultimos_30_dias: number | null
+  mm_campana_en_curso: number | null
+  por_mes: { mes: string; mm: number }[]
+  fecha_ultimo_registro: string | null
+  ultimas: Lluvia[]
+}
+
+export interface TotalGasto {
+  campaign_id: string | null
+  moneda: Moneda
+  categoria: CategoriaGasto
+  /** null = falta la superficie del lote para pasar entre total y por hectárea. */
+  total_lote: number | null
+  por_ha: number | null
+  cantidad: number
+}
+
+/** GET /api/v1/fields/{id}/ficha: todo lo cargado del lote en una sola respuesta. */
+export interface FichaLoteResponse {
+  lote: UserField
+  campanas: FieldCampaign[]
+  campana_en_curso: FieldCampaign | null
+  labores: Labor[]
+  balance_nutrientes: BalanceNutrientesResponse
+  suelo: { ultimo_analisis: AnalisisSuelo | null; analisis: AnalisisSuelo[] }
+  humedad: MedicionHumedad[]
+  lluvias: ResumenLluvias
+  gastos: { totales: TotalGasto[]; ultimos: Gasto[] }
+  registros: { por_tipo: Record<string, number>; ultimos: RegistroLibre[] }
+  cantidades: Record<string, number>
+  datos_faltantes: string[]
+  advertencias: string[]
+}
+
+// ============================================================================
 // SEGUIMIENTO DE CAMPAÑA (BACK-29 / ML-18)
 // ============================================================================
 

@@ -29,7 +29,7 @@ from providers.cache_supabase import CacheSupabase, crear_cache_supabase  # noqa
 from providers.nasa_telemetry import ESPACIO_HIST, configurar_lector_hist  # noqa: E402
 from providers.soilgrids import ESPACIO_GRILLA, registrar_grilla  # noqa: E402
 from services.reintentos_campos import detener_reintentos, iniciar_reintentos  # noqa: E402
-from routers import auth, campaigns, fields, labores  # noqa: E402
+from routers import auth, campaigns, ficha, fields, labores, registros  # noqa: E402
 from routers.simulate import router as simulate_router  # noqa: E402
 from routers.telemetry import router as telemetry_router  # noqa: E402
 from routers.historial import router as historial_router  # noqa: E402
@@ -94,6 +94,9 @@ app.include_router(auth.router)
 app.include_router(fields.router)
 app.include_router(campaigns.router)
 app.include_router(labores.router)
+for _router_registro in registros.routers:
+    app.include_router(_router_registro)
+app.include_router(ficha.router)
 app.include_router(simulate_router)
 app.include_router(telemetry_router)
 app.include_router(historial_router)
