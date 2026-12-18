@@ -94,4 +94,4 @@ cp .env.example .env.local                            # VITE_API_URL y usuario d
 npm run dev
 ```
 
-El esquema de base está en `backend/sql/schema.sql` y se aplica a mano en el SQL Editor de Supabase.
+El esquema de base está en `backend/sql/schema.sql` (completo, para una base nueva) y los cambios sobre una base existente en `backend/sql/migraciones/`. Se aplican a mano en el SQL Editor de Supabase.

@@ -133,6 +133,7 @@ export interface FieldCampaign {
   fecha_fin: string | null
   rinde_kg_ha: number | null
   resultado_notas: string | null
+  cultivar?: string | null
   created_at: string
 }
 
@@ -142,6 +143,7 @@ export interface CampaignCreateRequest {
   cultivo: string
   fecha_inicio: string
   fecha_fin?: string | null
+  cultivar?: string | null
 }
 
 /** Cierre o edición de una campaña (BACK-30: PATCH). fecha_fin = cosecha; rinde_kg_ha = rinde cosechado. */
@@ -149,6 +151,106 @@ export interface CampaignUpdateRequest {
   fecha_fin?: string | null
   rinde_kg_ha?: number | null
   resultado_notas?: string | null
+  cultivar?: string | null
+}
+
+// ============================================================================
+// LABORES Y BALANCE DE NUTRIENTES DEL LOTE (BACK-34, módulo de gestión)
+// ============================================================================
+
+export type LaborTipo =
+  | 'siembra'
+  | 'fertilizacion'
+  | 'pulverizacion'
+  | 'labranza'
+  | 'riego'
+  | 'cosecha'
+  | 'otra'
+
+export type LaborUnidad = 'kg_ha' | 'l_ha' | 't_ha' | 'mm' | 'otra'
+
+/** Alta de una labor (POST /api/v1/fields/{id}/labores). Nutrientes en kg/ha de elemento puro. */
+export interface LaborCreateRequest {
+  fecha: string
+  tipo: LaborTipo
+  campaign_id?: string | null
+  producto?: string | null
+  dosis?: number | null
+  unidad?: LaborUnidad | null
+  n_kg_ha?: number | null
+  p_kg_ha?: number | null
+  k_kg_ha?: number | null
+  s_kg_ha?: number | null
+  notas?: string | null
+  extra?: Record<string, unknown>
+}
+
+/** Edición parcial de una labor (PATCH). */
+export type LaborUpdateRequest = Partial<LaborCreateRequest>
+
+export interface Labor {
+  id: string
+  field_id: string
+  user_id: string
+  campaign_id: string | null
+  fecha: string
+  tipo: LaborTipo
+  producto: string | null
+  dosis: number | null
+  unidad: LaborUnidad | null
+  n_kg_ha: number | null
+  p_kg_ha: number | null
+  k_kg_ha: number | null
+  s_kg_ha: number | null
+  /** 'catalogo' = calculados con el producto y la dosis; 'usuario' = cargados a mano. */
+  nutrientes_origen: 'usuario' | 'catalogo' | null
+  notas: string | null
+  extra: Record<string, unknown>
+  importacion_id: string | null
+  created_at: string
+  /** Solo al crear o editar: por qué no se pudieron calcular los nutrientes. */
+  aviso: string | null
+}
+
+export interface BalanceCampana {
+  campaign_id: string
+  cultivo: string
+  campana: Campana | null
+  fecha_inicio: string
+  fecha_fin: string | null
+  rinde_kg_ha: number | null
+  n_exportado: number
+  n_aplicado: number
+  n_fijado: number
+  n_balance: number
+  p_exportado: number
+  p_aplicado: number
+  p_balance: number
+  fertilizacion_cargada: boolean
+}
+
+export interface BalanceAcumulado {
+  n_balance: number
+  p_balance: number
+  n_exportado: number
+  p_exportado: number
+  n_aplicado: number
+  p_aplicado: number
+  n_fijado: number
+}
+
+/** GET /api/v1/fields/{id}/balance-nutrientes: aplicado + fijado − exportado, en kg/ha. */
+export interface BalanceNutrientesResponse {
+  field_id: string
+  desde: string
+  hasta: string
+  campanas: BalanceCampana[]
+  acumulado: BalanceAcumulado
+  fertilizacion_cargada: boolean
+  campanas_excluidas: { campaign_id: string; cultivo: string; motivo: string }[]
+  explicacion: string
+  advertencias: string[]
+  fuentes: string[]
 }
 
 // ============================================================================

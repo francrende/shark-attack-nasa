@@ -94,7 +94,8 @@ def create_campaign(
     data = {
         "field_id": str(field_id),
         "user_id": current_user.id,
-        **payload.model_dump(mode="json"),
+        # Sin los vacíos: una columna nueva (cultivar) no rompe el alta si la migración aún no se aplicó.
+        **payload.model_dump(mode="json", exclude_none=True),
     }
     result = client.table("campaigns").insert(data).execute()
     if not result.data:
