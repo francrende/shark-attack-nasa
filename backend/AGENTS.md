@@ -10,7 +10,7 @@ Python 3.14.5, FastAPI 0.163, Pydantic 2 + pydantic-settings, httpx (async), sup
 
 ```
 main.py          app, CORS, lifespan (caché persistente, grilla de suelo, cola de reintentos) y /health (GET y HEAD)
-config.py        Settings desde .env: SUPABASE_URL, SUPABASE_KEY, SUPABASE_SECRET_KEY, CACHE_PERSISTENTE, CORS_ORIGINS
+config.py        Settings desde .env: SUPABASE_URL, SUPABASE_KEY, SUPABASE_SECRET_KEY, CACHE_PERSISTENTE, CORS_ORIGINS, ANTHROPIC_API_KEY
 schemas.py       todos los modelos Pydantic de request y response (el contrato con el frontend)
 routers/         endpoints, sin lógica de negocio
 services/        lógica: simulation_service, datos_lote (servicio único de datos del lote), telemetry_service,
@@ -30,7 +30,7 @@ sql/schema.sql   esquema completo; sql/migraciones/ los cambios para bases exist
 - `campaigns`: CRUD en `/fields/{field_id}/campaigns` y `GET …/{campaign_id}/seguimiento`.
 - `labores`: CRUD en `/fields/{field_id}/labores` y `GET /fields/{field_id}/balance-nutrientes` (cálculo en `ml/nutrientes.py`).
 - Registros del lote: CRUD en `/fields/{field_id}/analisis-suelo`, `/humedad`, `/lluvias`, `/gastos` y `/registros` (una sola fábrica en `routers/registros.py`), y `GET /fields/{field_id}/ficha` con todo junto.
-- `importaciones`: importador de planillas .xlsx/.csv en `/importaciones` (vista previa, revisar, confirmar, deshacer con `DELETE`, historial y plantillas públicas). La lógica es pura y vive en `services/importador/` (sinónimos como datos en `sinonimos.py`; `analisis.py` arma el resultado de cada hoja). Las planillas de `services/importador/ejemplos/` se regeneran con `generar_ejemplos.py`.
+- `importaciones`: importador de planillas .xlsx/.csv en `/importaciones` (vista previa, revisar, confirmar, deshacer con `DELETE`, historial y plantillas públicas). La lógica es pura y vive en `services/importador/` (sinónimos como datos en `sinonimos.py`; `analisis.py` arma el resultado de cada hoja). Las planillas de `services/importador/ejemplos/` se regeneran con `generar_ejemplos.py`. En modo `libre` (`interpretacion.py`), Claude Haiku 5.5 ve una muestra de cada hoja (encabezado y hasta 20 filas) y propone tipo, columnas y valores fijos; la conversión de los valores sigue siendo nuestra y lo que propone se valida contra `sinonimos.py`. Sin `ANTHROPIC_API_KEY` o si el modelo falla, se usa la detección por nombres de columna. Los tests inyectan un cliente falso (`get_cliente_modelo`).
 - `POST /simulate`, `GET /telemetry` y `GET /historial`.
 
 La referencia completa está en `/docs`. Los endpoints con sesión usan `Authorization: Bearer <jwt de Supabase>` y leen con el token del usuario, así que RLS filtra solo. Solo la caché y la cola de reintentos usan la secret key.

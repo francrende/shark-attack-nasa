@@ -16,9 +16,11 @@ from providers.supabase_client import get_authenticated_supabase_client
 from routers.auth import AuthenticatedUser, get_current_user
 from routers.campaigns import _ensure_field_accessible
 from routers.labores import NUTRIENTES, _completar_nutrientes
-from schemas import ImportacionResponse, ImportacionResumen, RevisionImportacion, TipoImportacion
+from schemas import ImportacionResponse, ImportacionResumen, ModoImportacion, RevisionImportacion, TipoImportacion
 from services.importador.analisis import ErrorMapeo, ResultadoHoja, analizar_hoja
-from services.importador.lectura import MAX_BYTES, ErrorLectura, leer_archivo
+from services.importador.deteccion import detectar_lluvia_ancha
+from services.importador.interpretacion import AVISO_SIN_MODELO, interpretar, obtener_cliente
+from services.importador.lectura import MAX_BYTES, ErrorLectura, Hoja, leer_archivo
 from services.importador.plantillas import generar_plantilla, nombre_archivo
 from services.importador.sinonimos import ETIQUETAS_TIPO, TIPOS
 
@@ -35,6 +37,11 @@ _MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 def _ahora() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def get_cliente_modelo() -> Any | None:
+    """Cliente del modelo de lenguaje para la planilla libre (None sin clave). Los tests lo reemplazan."""
+    return obtener_cliente()
 
 
 def _tipos_disponibles() -> list[dict[str, str]]:
@@ -74,7 +81,7 @@ def _analizar(fila: dict[str, Any], lotes: list[dict[str, Any]]) -> list[tuple[d
             resultado = analizar_hoja(
                 hoja["nombre"], hoja["filas"],
                 tipo=ajuste.get("tipo"), mapeo=ajuste.get("mapeo"), valores_fijos=ajuste.get("valores_fijos"),
-                field_id=field_id, lotes=lotes,
+                field_id=field_id, lotes=lotes, fila_encabezado=ajuste.get("fila_encabezado"),
             )
         except ErrorMapeo as exc:
             raise HTTPException(
@@ -99,11 +106,25 @@ def _respuesta(
         created_at=fila["created_at"],
         filas_ok=fila.get("filas_ok") or 0,
         filas_error=fila.get("filas_error") or 0,
-        hojas=[{**r.resumen(nombres), "incluir": a.get("incluir", True)} for a, r in resultados],
+        modo=resumen.get("modo") or "estructurada",
+        hojas=[_hoja_respuesta(a, r, nombres) for a, r in resultados],
         tipos_disponibles=_tipos_disponibles(),
         insertados=resumen.get("insertados") or {},
         avisos=resumen.get("avisos") or [],
     )
+
+
+def _hoja_respuesta(ajuste: dict[str, Any], resultado: ResultadoHoja, nombres: dict[str, str]) -> dict[str, Any]:
+    datos = resultado.resumen(nombres)
+    return {
+        **datos,
+        "incluir": ajuste.get("incluir", True),
+        "titulo": ajuste.get("titulo"),
+        "descripcion": ajuste.get("descripcion"),
+        "confianza": ajuste.get("confianza"),
+        # Lo que avisó el modelo (o que no se pudo usar) va antes que los avisos de la conversión.
+        "avisos": [*(ajuste.get("avisos_modelo") or []), *datos["avisos"]],
+    }
 
 
 def _resumen_tipos(resultados: list[tuple[dict[str, Any], ResultadoHoja]]) -> list[str]:
@@ -127,7 +148,9 @@ def _aplicar_revision(client, fila: dict[str, Any], revision: RevisionImportacio
         anterior = ajustes.get(hoja.nombre, {})
         # Si cambia el tipo, el mapeo anterior ya no sirve: se vuelve a detectar.
         cambio_tipo = "tipo" in hoja.model_fields_set and hoja.tipo != anterior.get("tipo")
+        # Se conserva lo que propuso el modelo (título, descripción, fila del encabezado): no depende del tipo.
         ajustes[hoja.nombre] = {
+            **anterior,
             "nombre": hoja.nombre,
             "incluir": hoja.incluir,
             "tipo": hoja.tipo if "tipo" in hoja.model_fields_set else anterior.get("tipo"),
@@ -138,14 +161,42 @@ def _aplicar_revision(client, fila: dict[str, Any], revision: RevisionImportacio
     fila["ajustes"] = list(ajustes.values())
 
 
+def _ajustes_iniciales(
+    hojas: list[Hoja], tipo: str | None, modo: str, cliente_modelo: Any
+) -> list[dict[str, Any]]:
+    ajustes = [{"nombre": h.nombre, "incluir": True, "tipo": tipo, "mapeo": None, "valores_fijos": {}} for h in hojas]
+    if modo != "libre":
+        return ajustes
+    # Las lluvias con un mes por columna ya se reconocen con reglas: no hace falta el modelo.
+    a_interpretar = [h for h in hojas if detectar_lluvia_ancha(h.filas) is None]
+    if not a_interpretar:
+        return ajustes
+    interpretaciones = interpretar(a_interpretar, cliente_modelo)
+    for ajuste in ajustes:
+        if not any(h.nombre == ajuste["nombre"] for h in a_interpretar):
+            continue
+        if interpretaciones is None:
+            ajuste["avisos_modelo"] = [AVISO_SIN_MODELO]
+        elif (interpretacion := interpretaciones.get(ajuste["nombre"])) is not None:
+            ajuste.update(interpretacion.como_ajuste())
+        else:
+            ajuste["avisos_modelo"] = [AVISO_SIN_MODELO]
+    return ajustes
+
+
 @router.post("/vista-previa", response_model=ImportacionResponse, status_code=status.HTTP_201_CREATED)
 def vista_previa(
     archivo: UploadFile = File(..., description="Planilla .xlsx o .csv (hasta 5 MB)."),
     field_id: UUID | None = Form(default=None),
     tipo: TipoImportacion | None = Form(default=None),
+    modo: ModoImportacion = Form(default="estructurada"),
     current_user: AuthenticatedUser = Depends(get_current_user),
+    cliente_modelo: Any = Depends(get_cliente_modelo),
 ) -> ImportacionResponse:
-    """Lee la planilla, detecta qué es cada hoja y cada columna, y devuelve la vista previa. No guarda registros."""
+    """Lee la planilla, detecta qué es cada hoja y cada columna, y devuelve la vista previa. No guarda registros.
+
+    En modo ``libre`` un modelo de lenguaje propone el tipo y las columnas de cada hoja a partir de una muestra.
+    """
     contenido = archivo.file.read(MAX_BYTES + 1)
     if len(contenido) > MAX_BYTES:
         raise HTTPException(
@@ -168,10 +219,10 @@ def vista_previa(
         "archivo_nombre": (archivo.filename or "planilla")[:200],
         "estado": "vista_previa",
         "hojas": [{"nombre": h.nombre, "filas": h.filas} for h in hojas],
-        "ajustes": [{"nombre": h.nombre, "incluir": True, "tipo": tipo, "mapeo": None, "valores_fijos": {}} for h in hojas],
+        "ajustes": _ajustes_iniciales(hojas, tipo, modo, cliente_modelo),
     }
     resultados = _analizar(fila, lotes)
-    fila["resumen"] = {"tipos": _resumen_tipos(resultados)}
+    fila["resumen"] = {"tipos": _resumen_tipos(resultados), "modo": modo}
 
     # Las vistas previas que nadie confirmó no se guardan para siempre.
     limite = (_ahora() - timedelta(hours=HORAS_VISTA_PREVIA)).isoformat()

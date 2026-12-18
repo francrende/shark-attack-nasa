@@ -4,8 +4,12 @@ import type { TipoImportacion } from '../../types/api'
 import { descargarPlantilla } from '../../services/gestionClient'
 import { ETIQUETAS_TIPO, TIPOS_IMPORTACION } from './etiquetas'
 
+interface Props {
+  tipos?: TipoImportacion[]
+}
+
 /** Botones para bajar una plantilla .xlsx de cada tipo de dato. */
-export function Plantillas() {
+export function Plantillas({ tipos = TIPOS_IMPORTACION }: Props) {
   const [bajando, setBajando] = useState<TipoImportacion | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -31,11 +35,11 @@ export function Plantillas() {
     <section className="gestion-seccion" aria-label="Plantillas">
       <h3>¿No tiene una planilla armada?</h3>
       <p className="gestion-texto">
-        Descargue una plantilla, complétela y súbala. También puede subir sus propias planillas: el sistema reconoce los
-        encabezados más comunes.
+        Descargue la plantilla, complétela y súbala. También puede subir el informe del laboratorio tal como lo recibió:
+        el sistema reconoce los encabezados más comunes.
       </p>
       <div className="importar-plantillas">
-        {TIPOS_IMPORTACION.map((tipo) => (
+        {tipos.map((tipo) => (
           <button
             key={tipo}
             type="button"
