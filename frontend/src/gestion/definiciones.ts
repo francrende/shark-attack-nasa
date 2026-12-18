@@ -82,14 +82,14 @@ export const MONEDAS: Opcion[] = [
   { valor: 'ARS', etiqueta: 'Pesos' },
 ]
 
-const METODOS_FOSFORO: Opcion[] = [
+export const METODOS_FOSFORO: Opcion[] = [
   { valor: 'bray_1', etiqueta: 'Bray 1' },
   { valor: 'olsen', etiqueta: 'Olsen' },
   { valor: 'mehlich_3', etiqueta: 'Mehlich 3' },
   { valor: 'otro', etiqueta: 'Otro' },
 ]
 
-const TIPOS_HUMEDAD: Opcion[] = [
+export const TIPOS_HUMEDAD: Opcion[] = [
   { valor: 'volumetrica', etiqueta: 'Volumétrica' },
   { valor: 'gravimetrica', etiqueta: 'Gravimétrica' },
 ]
