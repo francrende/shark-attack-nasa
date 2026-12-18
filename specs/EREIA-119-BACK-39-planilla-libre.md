@@ -81,7 +81,7 @@ A mano, con `ANTHROPIC_API_KEY` en `backend/.env`:
 
 ## Decisiones tomadas en la implementación
 
-- **Una sola llamada por archivo** (hasta 10 hojas) con `messages.parse` y el esquema `Propuesta`; esfuerzo `low`. Una planilla típica arma un pedido de unos 1.200 tokens.
+- **Una sola llamada por archivo** (hasta 10 hojas) con `messages.parse` y el esquema `Propuesta`; esfuerzo `low`. Una planilla típica usa unos 4.800 tokens de entrada (el catálogo de campos más la muestra) y 450 de salida: unos 0,0007 USD con Haiku 5.5.
 - **La clave se lee con `config.Settings`** (`ANTHROPIC_API_KEY`), como el resto de las credenciales. `conftest.py` la deja vacía para que ningún test llegue al modelo; los tests del router reemplazan `get_cliente_modelo` por un cliente falso.
 - **La confianza baja** agrega un aviso al principio de la hoja; las columnas que asignó el modelo no se marcan como dudosas una por una.
 - **Para `registros`**, si el modelo no propone qué se registró, se usa el título de la hoja como tipo de registro.
