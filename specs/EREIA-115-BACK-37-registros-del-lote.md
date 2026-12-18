@@ -36,6 +36,15 @@ Guardar los datos medidos y administrativos del lote (análisis de suelo, humeda
 - Implementar el CRUD con **una sola fábrica de routers** parametrizada por tabla y schemas, no cinco copias.
 - `GET /api/v1/fields/{field_id}/ficha` → `FichaLoteResponse`: datos del lote, campañas, y por cada tipo los últimos registros y un resumen (último análisis de suelo, lluvia de los últimos 30 días y de la campaña en curso, gastos por campaña y por categoría en cada moneda, cantidad de registros por tipo). Si BACK-34 ya está, incluye labores y el balance de nutrientes.
 
+## Decisiones de implementación (2026-12-15)
+
+- `gastos.por_hectarea` es `false` por defecto: una factura o una planilla del contador trae el total del lote.
+- Cargar una lluvia con la misma fecha y fuente actualiza la existente y responde `200` (en vez de `201`).
+- En un `PATCH`, los campos desconocidos se **suman** a `extra`; no reemplazan lo guardado.
+- Los resúmenes de lluvia devuelven `null` y no `0` cuando no hay registros en el período: no es lo mismo no medir que no llover.
+- Sin superficie del lote, los gastos se muestran solo en la forma en que se cargaron (total o por hectárea) y la ficha lo avisa.
+- Los resúmenes viven en `services/ficha_lote.py` (funciones puras); la fábrica de CRUD en `routers/registros.py`.
+
 ## Criterios de aceptación
 
 - [ ] Cada tipo se puede crear, listar, editar y borrar; un usuario no puede leer ni escribir registros de lotes ajenos (test con RLS simulada, como `test_campaigns.py`).
