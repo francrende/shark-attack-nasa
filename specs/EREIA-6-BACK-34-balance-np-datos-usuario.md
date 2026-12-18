@@ -1,63 +1,97 @@
-# BACK-34: Balance de N y P con datos de manejo cargados por el usuario
+# BACK-34: Labores, cultivar y balance de N y P del lote
 
-- **Issue:** EREIA-6 (Multica)
-- **Módulos:** BACK, FRONT, ML
+- **Issue:** EREIA-6 (Multica) — sub-issue de BACK-36 (EREIA-114)
+- **Módulos:** BACK, ML
 - **Depende de:** —
+
+> La spec dice qué hay que lograr y cómo verificarlo. No lleva estado: el estado vive en el issue.
 
 ## Objetivo
 
-Que cada lote lleve un balance estimado de nitrógeno y fósforo a partir de sus cosechas reales y de la fertilización cargada. Así "ya hiciste un cultivo fuerte la campaña pasada" sale de los datos y no de una regla fija. Es el paso más barato hacia el estado del lote de ML-28 y no requiere reentrenar.
+Registrar las labores de cada lote (siembra, fertilización, pulverización, cosecha y otras) y calcular con ellas un balance estimado de nitrógeno y fósforo: lo que se llevaron las cosechas, menos lo que se aplicó y lo que fijó el cultivo. Así "ya hiciste un cultivo fuerte la campaña pasada" sale de los datos y no de una regla fija. Es el primer bloque del módulo de gestión y el paso más barato hacia el estado del lote de ML-28. No requiere reentrenar.
 
 ## Contexto
 
-- `campaigns` ya guarda cultivo, `fecha_inicio`, `fecha_fin`, `rinde_kg_ha` y `resultado_notas` ([`backend/sql/schema.sql`](../backend/sql/schema.sql)).
-- Faltan la fertilización (N y P en kg/ha), la fecha de siembra real separada de la de inicio de campaña, el cultivar o híbrido y el análisis de suelo opcional.
+- `campaigns` guarda cultivo, siembra (`fecha_inicio`, desde BACK-30), cosecha (`fecha_fin`), `rinde_kg_ha` y `resultado_notas` ([`backend/sql/schema.sql`](../backend/sql/schema.sql)). La fecha de siembra **ya existe**: no hace falta una columna nueva.
 - Ejemplo de magnitud: un maíz de 10 t/ha exporta del orden de 120 kg de N y 30 kg de P.
-- Con 2 o 3 cosechas cargadas se puede estimar el desvío propio del lote contra su departamento: un ajuste que se acerca a 0 con pocos datos y personaliza el rinde en kg/ha.
+- Modelo de datos común del módulo: ver [`EREIA-114-BACK-36-modulo-gestion.md`](EREIA-114-BACK-36-modulo-gestion.md).
+
+### Decisiones (2026-12-15)
+
+- **La fertilización se guarda como labores, no como columnas de la campaña.** Una campaña puede tener varias aplicaciones (arranque, refertilización), cada una con su producto y su dosis. Reemplaza a `fert_n_kg_ha` y `fert_p_kg_ha` de la versión anterior de esta spec.
+- **Coeficientes:** exportación en grano según IPNI (Ciampitti y García, Archivo Agronómico Nº 11, 2007), que cubre todos los cultivos extensivos con un mismo criterio. Fijación biológica de soja y vicia según trabajos de INTA. Los valores van en un archivo de datos con la cita de cada uno, para poder cambiar de fuente sin tocar código.
+- **Sin fertilización cargada** no se inventa un manejo típico: el balance muestra solo lo exportado y la fijación, y la respuesta lo dice explícitamente.
+- El balance se muestra en la ficha del lote del módulo de gestión (FRONT-48), no en Info general.
+- La UI de carga de labores va en FRONT-48; esta tarea es solo backend y cálculo.
 
 ## Alcance por módulo
 
 ### BACK
 
-- Archivos: `backend/sql/schema.sql`, `backend/schemas.py`, `backend/routers/campaigns.py`, tests.
+- Archivos: `backend/sql/schema.sql`, `backend/schemas.py`, `backend/routers/labores.py` (nuevo), `backend/routers/campaigns.py`, `backend/routers/fields.py`, `backend/main.py`, tests.
 - Cambios:
-  - Columnas nuevas en `campaigns`: `fert_n_kg_ha`, `fert_p_kg_ha`, `fecha_siembra`, `cultivar`. Tabla o columna `jsonb` para el análisis de suelo del campo (P, K, pH, MO, fecha).
-  - Validaciones con rangos razonables.
-  - Exponer el balance por campo (en `GET /fields/{id}` o en un endpoint nuevo).
+  1. `campaigns.cultivar text` (opcional), en create, update y response.
+  2. Tabla `labores` con las columnas comunes del módulo, más:
+     - `tipo` en (`siembra`, `fertilizacion`, `pulverizacion`, `labranza`, `riego`, `cosecha`, `otra`).
+     - `producto text`, `dosis double`, `unidad` en (`kg_ha`, `l_ha`, `t_ha`, `mm`, `otra`).
+     - `n_kg_ha`, `p_kg_ha`, `k_kg_ha`, `s_kg_ha` (nutriente puro aportado, opcionales, ≥ 0).
+  3. Si una fertilización trae `producto` y `dosis` pero no los nutrientes, se calculan con el **catálogo de fertilizantes** (grado N-P-K-S de los productos comunes: urea, fosfato monoamónico, fosfato diamónico, superfosfato triple y simple, UAN, nitrato de amonio calcáreo, sulfato de amonio, mezclas). El P se guarda como P elemental (P₂O₅ × 0,436). Si el producto no está en el catálogo, quedan vacíos y la respuesta lo avisa.
+  4. CRUD `GET/POST /api/v1/fields/{field_id}/labores`, `PATCH/DELETE /api/v1/fields/{field_id}/labores/{labor_id}`, con filtro opcional `?campaign_id=`. Si se manda `campaign_id`, tiene que ser del mismo lote.
+  5. `GET /api/v1/fields/{field_id}/balance-nutrientes` → `BalanceNutrientesResponse`.
 
 ### ML
 
-- Archivos: `backend/services/rotation_matrix.py` o un módulo nuevo `backend/ml/nutrientes.py`, tests.
-- Cambios:
-  - Exportación por grano (kg de N y de P por tonelada, por cultivo) − fertilización − fijación biológica (soja, vicia). Balance acumulado de las últimas campañas.
-  - Sin fertilización cargada, se supone el manejo típico de la zona y se informa.
-  - Desvío propio del lote contra el departamento con contracción hacia 0 (por ejemplo, empírico bayesiano).
+- Archivos: `backend/ml/nutrientes.py` (nuevo), `backend/ml/data/coeficientes_nutrientes.json` (nuevo), `backend/ml/test_nutrientes.py`.
+- Cambios: funciones puras, sin I/O.
+  - Por campaña cerrada con rinde: `exportado = rinde_t_ha × coef_grano[cultivo]`, para N y P.
+  - `aplicado` = suma de `n_kg_ha` y `p_kg_ha` de las labores de fertilización de esa campaña (por `campaign_id`; si la labor no tiene campaña, se asigna a la campaña del lote cuyo período la contiene).
+  - `fijado` (solo N): soja, como fracción del N absorbido (`rinde_t_ha × requerimiento_N`); vicia de cobertura, un valor típico por hectárea. Los cultivos de cobertura no exportan grano.
+  - `balance = aplicado + fijado − exportado`, por campaña y acumulado de las últimas campañas (por defecto, las de los últimos 4 años).
+  - La respuesta lista qué campañas no entran al cálculo y por qué (sin rinde, cultivo sin coeficiente).
+- **Dataset y versión:** tabla de Ciampitti y García (2007) para extracción en grano; INTA para fijación biológica. Cada valor del JSON lleva su fuente.
+- **Métrica objetivo con umbral:** el cálculo coincide con uno hecho a mano en los tests (tolerancia 0,1 kg/ha).
+- **Baseline de comparación:** — (no existe un cálculo previo).
 
-### FRONT
+## Contrato
 
-- Archivos: `frontend/src/components/AccionesCampana.tsx`, `RegistrarSiembraForm.tsx`, `src/types/api.ts`, `src/services/fieldsClient.ts`.
-- Cambios: campos opcionales de fertilización, fecha de siembra y cultivar al registrar o cerrar la campaña. Resumen del balance en Info general, en lenguaje de productor ("Su lote exportó ~160 kg de N en las últimas 2 campañas").
+```text
+BalanceNutrientesResponse
+  field_id
+  desde, hasta                      # período del acumulado
+  campanas: [BalanceCampana]        # una por campaña considerada
+    campaign_id, cultivo, campana, fecha_inicio, fecha_fin, rinde_kg_ha
+    n_exportado, n_aplicado, n_fijado, n_balance      # kg/ha
+    p_exportado, p_aplicado, p_balance                # kg/ha
+    fertilizacion_cargada: bool
+  acumulado: { n_balance, p_balance, n_exportado, p_exportado, n_aplicado, p_aplicado, n_fijado }
+  fertilizacion_cargada: bool       # false si ninguna campaña considerada tiene fertilización
+  campanas_excluidas: [{ campaign_id, cultivo, motivo }]
+  explicacion: str                  # lenguaje de productor
+  advertencias: [str]
+  fuentes: [str]
+```
 
 ## Criterios de aceptación
 
-- [ ] Se pueden cargar la fertilización, la fecha de siembra y el cultivar sin romper las campañas existentes (todo opcional).
+- [ ] Se pueden cargar labores y cultivar sin romper las campañas existentes (todo opcional; los tests actuales de campañas siguen en verde).
+- [ ] Una fertilización con producto del catálogo y dosis guarda los nutrientes calculados (test: 100 kg/ha de urea → 46 kg N/ha).
 - [ ] El balance de N y P de un lote con dos cosechas cargadas coincide con un cálculo a mano en un test.
-- [ ] Sin fertilización cargada, la respuesta lo dice explícitamente.
-- [ ] Los coeficientes de exportación y fijación tienen su fuente citada en el código.
+- [ ] Sin fertilización cargada, la respuesta lo dice explícitamente en `fertilizacion_cargada` y en `explicacion`.
+- [ ] Los coeficientes de exportación y fijación tienen su fuente citada en el archivo de datos.
+- [ ] `schemas.py` y `frontend/src/types/api.ts` quedan en espejo.
 
 ## Cómo verificar
 
 ```bash
-cd backend && python -m pytest -q
-cd frontend && npm run build && npm run lint
+cd backend && python -m pytest ml/test_nutrientes.py routers/test_labores.py routers/test_campaigns.py -q && python -m pytest -q
 ```
+
+Aplicar a mano en el SQL Editor de Supabase la parte nueva de `backend/sql/schema.sql` antes de probar contra la base real.
 
 ## Fuera de alcance
 
+- La UI de carga de labores y del balance (FRONT-48).
+- Importar labores desde planillas (BACK-38).
+- Desvío propio del lote contra su departamento (pasa a ML-29).
 - Usar el balance en el puntaje o en el planificador (ML-28).
-- Leer el PDF del laboratorio (posible tarea aparte).
-
-## Preguntas abiertas
-
-- ¿Coeficientes de exportación de qué fuente (IPNI, INTA)?
-- ¿El balance se muestra ya en Info general o espera a ML-28?
+- Potasio y azufre en el balance (se guardan en las labores, pero el balance es solo N y P).
