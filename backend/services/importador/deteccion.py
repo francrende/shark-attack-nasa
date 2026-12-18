@@ -195,6 +195,21 @@ def es_fila_de_total(fila: list[Any]) -> bool:
     return isinstance(primera, str) and normalizar_nombre(primera) in FILAS_DE_TOTAL
 
 
+# Una aclaración al pie («Los valores corresponden a las muestras recibidas») ocupa una sola celda con
+# una frase; una fila de datos de una tabla de varias columnas casi nunca.
+PALABRAS_MINIMAS_NOTA = 3
+COLUMNAS_MINIMAS_NOTA = 3
+
+
+def es_fila_de_nota(fila: list[Any], columnas_con_encabezado: int) -> bool:
+    if columnas_con_encabezado < COLUMNAS_MINIMAS_NOTA:
+        return False
+    llenas = [c for c in fila if c is not None and c != ""]
+    if len(llenas) != 1 or not isinstance(llenas[0], str):
+        return False
+    return len(normalizar_texto(llenas[0]).split()) >= PALABRAS_MINIMAS_NOTA
+
+
 # --- Lluvias con un mes por columna ------------------------------------------------
 
 @dataclass

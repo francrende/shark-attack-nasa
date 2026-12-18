@@ -27,6 +27,7 @@ from services.importador.deteccion import (
     columnas_de,
     detectar_lluvia_ancha,
     detectar_tipo,
+    es_fila_de_nota,
     es_fila_de_total,
     leer_anio,
     mapear,
@@ -249,10 +250,20 @@ def analizar_hoja(
         columnas = columnas_de(filas[indice_enc] if filas else [], ancho)
         tipo_detectado, _ = detectar_tipo(columnas)
         tipo_final = tipo or tipo_detectado
-        datos_filas = [
-            (i + 1, f) for i, f in enumerate(filas[indice_enc + 1:], start=indice_enc + 1)
-            if any(c is not None for c in f) and not es_fila_de_total(f)
-        ]
+        con_encabezado = sum(1 for c in columnas if c.encabezado)
+        datos_filas, notas = [], []
+        for i, f in enumerate(filas[indice_enc + 1:], start=indice_enc + 1):
+            if not any(c is not None for c in f) or es_fila_de_total(f):
+                continue
+            if es_fila_de_nota(f, con_encabezado):
+                notas.append(i + 1)
+            else:
+                datos_filas.append((i + 1, f))
+        if len(notas) == 1:
+            avisos.append(f"La fila {notas[0]} parece una aclaración y no un dato: no se importa.")
+        elif notas:
+            lista = ", ".join(str(n) for n in notas[:5]) + ("…" if len(notas) > 5 else "")
+            avisos.append(f"Las filas {lista} parecen aclaraciones y no datos: no se importan.")
         campos_tipo = campos_de(tipo_final)
         if mapeo is not None:
             asignado, confianzas = {}, {}

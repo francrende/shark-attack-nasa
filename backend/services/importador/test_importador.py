@@ -10,7 +10,7 @@ import pytest
 from openpyxl import Workbook, load_workbook
 
 from services.importador.analisis import ErrorMapeo, analizar_hoja
-from services.importador.deteccion import detectar_tipo, columnas_de, leer_anio, separar_unidad, ubicar_encabezado
+from services.importador.deteccion import detectar_tipo, columnas_de, es_fila_de_nota, leer_anio, separar_unidad, ubicar_encabezado
 from services.importador.lectura import ErrorLectura, leer_archivo
 from services.importador.normalizacion import (
     ValorInvalido,
@@ -192,6 +192,27 @@ def test_laboratorio_normaliza_coma_decimal_y_avisa_fecha_inexistente():
     # Ninguna columna se pierde: lo que no tiene campo va a los datos adicionales.
     assert bajo["datos"]["extra"] == {"N° muestra": "M-103", "Textura": "Franco"}
     assert [e["mensaje"] for e in r.errores] == ["Fila 8: la fecha «31/02/2025» no existe."]
+
+
+def test_aclaraciones_al_pie_no_son_filas_de_datos():
+    filas = [
+        ["Lote", "Fecha", "Profundidad", "pH", "P (ppm)"],
+        ["La Loma", "05/08/2025", "0-20", "6,2", 14],
+        [None, None, None, None, None],
+        ["Los valores informados corresponden únicamente a las muestras recibidas.", None, None, None, None],
+        ["Firma del responsable técnico", None, None, None, None],
+    ]
+    r = analizar_hoja("Informe", filas, lotes=LOTES)
+    assert len(r.filas) == 1 and r.errores == []
+    assert "Las filas 4, 5 parecen aclaraciones y no datos: no se importan." in r.avisos
+
+
+def test_fila_de_nota_solo_con_una_frase_en_una_tabla_ancha():
+    assert es_fila_de_nota(["Muestras tomadas con barreno", None, None], 3)
+    assert not es_fila_de_nota(["La Loma", None, None], 3)  # un nombre suelto puede ser un dato
+    assert not es_fila_de_nota(["Lluvia de la tarde fuerte", 12, None], 3)  # tiene otro dato
+    assert not es_fila_de_nota(["Muestras tomadas con barreno"], 2)  # en una tabla de dos columnas, no
+    assert not es_fila_de_nota([45000, None, None], 3)
 
 
 def test_lluvias_diarias_con_un_mes_por_columna():
