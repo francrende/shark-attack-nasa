@@ -1,9 +1,11 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   CheckCircle2,
+  ClipboardList,
   Compass,
   History,
   Info,
+  Map as MapIcon,
   User,
   X,
 } from 'lucide-react'
@@ -34,6 +36,10 @@ const HistoricalPanel = lazy(() =>
 )
 const MapView = lazy(() =>
   import('./components/MapView').then((m) => ({ default: m.MapView }))
+)
+// El módulo de gestión se descarga recién al entrar: no suma peso a la carga del mapa.
+const GestionView = lazy(() =>
+  import('./gestion/GestionView').then((m) => ({ default: m.GestionView }))
 )
 import { CULTIVOS_CATALOGO, DEMO_FIELDS } from './data/demoFields'
 import {
@@ -113,6 +119,24 @@ const PANEL_TABS = [
   { id: 'historico', label: 'Info. Histórica', Icono: History },
 ] as const satisfies ReadonlyArray<{ id: NavTabId; label: string; Icono: typeof Compass }>
 type AuthStatus = 'checking' | 'authenticated' | 'demo' | 'unauthenticated'
+
+/** Vista principal según la URL: el mapa, o Gestión (#/gestion y #/gestion/lotes/<id>). */
+interface RutaVista {
+  vista: 'mapa' | 'gestion'
+  loteId: string | null
+}
+
+function leerRutaVista(): RutaVista {
+  const coincidencia = window.location.hash.match(/^#\/gestion(?:\/lotes\/([\w-]+))?/)
+  return coincidencia
+    ? { vista: 'gestion', loteId: coincidencia[1] ?? null }
+    : { vista: 'mapa', loteId: null }
+}
+
+function urlDeRutaVista(ruta: RutaVista): string {
+  if (ruta.vista === 'mapa') return window.location.pathname + window.location.search
+  return ruta.loteId ? `#/gestion/lotes/${ruta.loteId}` : '#/gestion'
+}
 
 /** Filtra los ids de provincias persistidos dejando solo los habilitados (Región Pampeana). */
 function sanitizeProvinceIds(ids: string[] | null | undefined): string[] {
@@ -248,6 +272,7 @@ export function App() {
 
   // Por regla de frontend/AGENTS.md (Producto y navegación), la app inicia directamente en 'Planificación de campaña'
   const [activeTab, setActiveTab] = useState<NavTabId>('planificacion')
+  const [rutaVista, setRutaVista] = useState<RutaVista>(leerRutaVista)
   const [settingsScope, setSettingsScope] =
     useState<SettingsModalScope | null>(null)
 
@@ -766,6 +791,24 @@ export function App() {
       userFields.filter((f) => isPointInProvinces(f.lat, f.lon, selectedProvinces)),
     [userFields, selectedProvinces]
   )
+
+  // Atrás y adelante del navegador pasan entre el mapa y Gestión.
+  useEffect(() => {
+    const alCambiarUrl = () => setRutaVista(leerRutaVista())
+    window.addEventListener('popstate', alCambiarUrl)
+    window.addEventListener('hashchange', alCambiarUrl)
+    return () => {
+      window.removeEventListener('popstate', alCambiarUrl)
+      window.removeEventListener('hashchange', alCambiarUrl)
+    }
+  }, [])
+
+  const navegarA = useCallback((ruta: RutaVista) => {
+    const url = urlDeRutaVista(ruta)
+    const actual = window.location.pathname + window.location.search + window.location.hash
+    if (url !== actual) window.history.pushState(null, '', url)
+    setRutaVista(ruta)
+  }, [])
 
   const selectedUserField = useMemo(
     () => visibleFields.find((f) => f.id === selectedFieldId) ?? null,
@@ -1340,6 +1383,29 @@ export function App() {
         <div className="top-navbar-left">
           <BrandBlock />
         </div>
+        <nav className="vista-switch" aria-label="Vista principal">
+          <button
+            type="button"
+            className={`vista-switch-btn ${rutaVista.vista === 'mapa' ? 'active' : ''}`}
+            aria-current={rutaVista.vista === 'mapa' ? 'page' : undefined}
+            onClick={() => navegarA({ vista: 'mapa', loteId: null })}
+          >
+            <MapIcon size={15} aria-hidden="true" />
+            <span>Mapa</span>
+          </button>
+          <button
+            type="button"
+            className={`vista-switch-btn ${rutaVista.vista === 'gestion' ? 'active' : ''}`}
+            aria-current={rutaVista.vista === 'gestion' ? 'page' : undefined}
+            onClick={() => {
+              setSettingsScope(null)
+              navegarA({ vista: 'gestion', loteId: rutaVista.loteId ?? selectedFieldId })
+            }}
+          >
+            <ClipboardList size={15} aria-hidden="true" />
+            <span>Gestión</span>
+          </button>
+        </nav>
         <button
           type="button"
           className={`header-user-btn ${settingsScope === 'user' ? 'active' : ''}`}
@@ -1367,6 +1433,24 @@ export function App() {
       </header>
 
       {/* CONTENIDO PRINCIPAL (MAPA ~60% IZQ + PANEL DERECHO ~40% CON SUS PESTAÑAS) */}
+      {rutaVista.vista === 'gestion' ? (
+        <Suspense fallback={<div className="gestion-cargando" aria-busy="true" />}>
+          <GestionView
+            token={activeToken}
+            lotes={visibleFields}
+            loteId={rutaVista.loteId}
+            cargandoLotes={isFieldsLoading}
+            onSeleccionarLote={(lote) => {
+              handleSelectUserField(lote)
+              navegarA({ vista: 'gestion', loteId: lote.id })
+            }}
+            onVerEnMapa={(lote) => {
+              handleSelectUserField(lote)
+              navegarA({ vista: 'mapa', loteId: null })
+            }}
+          />
+        </Suspense>
+      ) : (
       <main className="split-dashboard">
         <section className="left-map-pane">
           <FieldsSubheader
@@ -1629,6 +1713,7 @@ export function App() {
           </div>
         </aside>
       </main>
+      )}
 
       <UserSettingsModal
         isOpen={

@@ -748,6 +748,11 @@ export interface UserField {
   topo_localidad_fallback?: string | null
   topo_distancia_fuente_km?: number | null
   reintentar_srtm?: boolean
+  // BACK-28: departamento MAGyP de referencia para el rinde normal; null fuera de cobertura
+  departamento_codigo?: string | null
+  departamento_nombre?: string | null
+  departamento_provincia?: string | null
+  departamento_distancia_km?: number | null
   reintento_en_curso?: boolean
 }
 

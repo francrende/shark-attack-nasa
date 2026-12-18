@@ -35,6 +35,15 @@ Una vista de **Gestión**, separada del mapa, donde el productor ve y carga todo
   4. Formularios de alta y edición para cada tipo, con validación de rangos y borrado con confirmación.
   5. Estados de vacío que expliquen qué se puede cargar y para qué sirve.
 
+## Decisiones de implementación (2026-12-16)
+
+- **Navegación sin router nuevo:** la vista se lee del hash (`#/gestion`, `#/gestion/lotes/<id>`) con `history.pushState`; atrás y adelante del navegador funcionan. No se sumó `react-router`.
+- Al pasar a Gestión el mapa se desmonta: el lote seleccionado se conserva, pero el zoom vuelve a enfocar el lote al regresar.
+- **Lista de lotes:** muestra nombre, hectáreas y departamento. El cultivo actual, el último análisis y la lluvia de 30 días por lote requerirían una ficha por lote al abrir la lista; quedan dentro de la ficha.
+- **Formulario y tabla genéricos** (`gestion/FormularioRegistro.tsx`, `gestion/TablaRegistros.tsx`) que se arman desde `gestion/definiciones.ts`. Al editar se mandan solo los campos que cambiaron, para que los nutrientes calculados del catálogo se sigan recalculando.
+- El registro libre se carga con tipo, título, fecha y notas; editar `datos` (jsonb) queda para el importador.
+- Tamaño: el bundle inicial no creció (JS 672 kB contra 678 kB de base; CSS +0,9 %). El módulo se descarga aparte (31 kB de JS y 11 kB de CSS).
+
 ## Criterios de aceptación
 
 - [ ] Desde el encabezado se pasa del mapa a Gestión y de vuelta, sin perder el lote seleccionado.

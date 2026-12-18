@@ -185,6 +185,54 @@ h1.brand-wordmark {
   box-shadow: var(--shadow-sm);
 }
 
+/* NAVEGACIÓN MAPA / GESTIÓN EN EL HEADER (control segmentado, como las pestañas del panel) */
+.vista-switch {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+  margin-right: 12px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-folder-tab-inactive);
+}
+
+.vista-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vista-switch-btn:hover {
+  background-color: var(--color-folder-tab-hover);
+}
+
+.vista-switch-btn.active {
+  background-color: var(--color-bg-card);
+  color: var(--color-primary-dark);
+  font-weight: 800;
+  box-shadow: var(--shadow-sm);
+}
+
+.vista-switch-btn:focus-visible {
+  outline: 2.5px solid var(--color-water-rain-dark);
+  outline-offset: 2px;
+}
+
+.gestion-cargando {
+  flex: 1;
+  background-color: var(--color-folder-pane);
+}
+
 /* BOTÓN DE USUARIO EN EL HEADER: MARGEN PROPIO PARA NO TOCAR EL PADDING COMPARTIDO DEL HEADER */
 .header-user-btn {
   display: inline-flex;
