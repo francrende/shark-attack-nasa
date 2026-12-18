@@ -21,7 +21,7 @@ Que el productor suba las planillas que ya tiene (del laboratorio, del pluvióme
 
 ### BACK
 
-- Archivos: `backend/services/importador/` (nuevo: `lectura.py`, `deteccion.py`, `sinonimos.py`, `normalizacion.py`, `plantillas.py`, `ejemplos/`), `backend/routers/importaciones.py` (nuevo), `backend/sql/schema.sql`, `backend/schemas.py`, `backend/main.py`, `backend/requirements.txt`, tests.
+- Archivos: `backend/services/importador/` (nuevo: `lectura.py`, `deteccion.py`, `sinonimos.py`, `normalizacion.py`, `analisis.py`, `plantillas.py`, `ejemplos/`), `backend/routers/importaciones.py` (nuevo), `backend/sql/schema.sql`, `backend/schemas.py`, `backend/main.py`, `backend/requirements.txt`, tests.
 - Flujo:
   1. `POST /api/v1/importaciones/vista-previa` (multipart: `archivo`, `field_id` opcional, `tipo` opcional para forzarlo). Lee `.xlsx` o `.csv`, hoja por hoja:
      - Ubica la fila de encabezado (la primera con mayoría de celdas de texto que matchean sinónimos).
@@ -59,6 +59,23 @@ cd backend && python -m pytest services/importador -q && python -m pytest router
 - PDFs de laboratorio, fotos o interpretación con IA.
 - La UI del importador (FRONT-49).
 - Recordar el mapeo que corrigió un usuario para su próxima planilla (posible mejora).
+
+## Decisiones tomadas en la implementación
+
+- **Una importación por archivo, no por hoja.** La tabla `importaciones` guarda `hojas` (celdas crudas de cada hoja) y `ajustes` (tipo, mapeo, valores fijos e `incluir` por hoja), más `resumen` (tipos, insertados por tabla, avisos), `confirmada_at` y `deshecha_at`. Separar `ajustes` evita reescribir la planilla entera en cada revisión. Al confirmar o descartar, `hojas` se vacía: lo importado ya está en las tablas.
+- **Endpoint extra `POST /importaciones/{id}/revisar`**: recalcula la vista previa con lo que corrigió el usuario sin guardar registros. `confirmar` acepta el mismo cuerpo (opcional), así la UI puede confirmar en un paso.
+- **El mapeo va por índice de columna** (`{"0": "fecha", "3": null}`); `null` = la columna va a `extra` (o a `datos` en `registros`). Cambiar el tipo de una hoja descarta el mapeo y los valores fijos anteriores.
+- **Valores fijos**: un dato que falta como columna se completa para todas las filas (moneda, categoría, año de una planilla de lluvias, profundidad). Algunos se deducen del encabezado: "Importe (US$/ha)" da moneda USD y por hectárea; "Dosis (kg/ha)", la unidad; "P Bray", el método. El usuario los ve y los puede cambiar. Si falta un dato obligatorio, la hoja no se procesa hasta completarlo y `confirmar` responde 422.
+- **Separador decimal por columna**: una columna con "12,5" usa coma; con "6.2", punto. Sin evidencia, coma ("1.500" = mil quinientos).
+- **Categoría desconocida**: un gasto con rubro desconocido va a `otros` y una labor desconocida a `otra`, con el texto original en `extra`. La fila no se pierde.
+- **Lluvias con un mes por columna**: si las filas son días, se guarda un registro por día con lluvia (los ceros no se guardan). El año sale del nombre de la hoja, de un título arriba del encabezado o de un valor fijo; "2023/24" reparte julio a diciembre en el primer año. Si las filas son años, se guarda el total del mes con fecha del último día y fuente `total_mensual`. Las filas y columnas de totales y promedios se ignoran.
+- **Aclaraciones al pie**: una fila con una sola celda de texto de tres palabras o más, en una tabla de al menos tres columnas, se toma como nota («Los valores corresponden a las muestras recibidas») y no como dato: no se importa y se avisa qué filas se saltearon.
+- **Lluvias repetidas**: si ya hay una lluvia del lote con la misma fecha y fuente, no se pisa; se saltea y se avisa. Así deshacer deja el lote exactamente como estaba.
+- **Labores importadas**: los nutrientes se calculan con el catálogo, igual que en el alta manual.
+- **`DELETE` sobre una vista previa la descarta** (pasa a `deshecha`); sobre una confirmada borra todo lo que tenga su `importacion_id`. El historial (`GET`) no muestra vistas previas. Las vistas previas de más de 24 h se borran cada vez que el usuario sube otra planilla.
+- **Hojas ocultas** del Excel no se leen. Límite adicional de 300.000 celdas por archivo.
+- `importacion_id` de las seis tablas pasa a tener clave foránea a `importaciones` (`on delete set null`). Migración: `backend/sql/migraciones/2026-12-17-importaciones.sql`.
+- **Ejemplos**: no hubo planillas reales; `ejemplos/` tiene planillas armadas con formatos habituales (laboratorio con títulos arriba, lluvias diarias y mensuales, gastos en CSV con `;` y latin-1, labores, humedad), generadas con `generar_ejemplos.py`. Para probar a mano desde la pantalla, `ejemplos/campo_demo/` (generadas con `generar_campo_demo.py`) trae datos completos de dos lotes, «La Loma» y «El Bajo», en dos campañas, más una planilla con errores típicos a propósito.
 
 ## Preguntas abiertas
 

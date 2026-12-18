@@ -692,6 +692,176 @@
   color: var(--color-text-muted);
 }
 
+/* --- Importar planilla --- */
+.ficha-lote-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gestion-importar-btn {
+  justify-content: center;
+  width: 100%;
+  margin-top: 12px;
+}
+
+.importar-lote {
+  max-width: 420px;
+  margin-bottom: 12px;
+}
+
+.importar-zona {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 16px;
+  border: 2px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-subtle);
+  color: var(--color-earth-brown-dark);
+  text-align: center;
+}
+
+.importar-zona.arrastrando {
+  border-color: var(--color-water-rain-dark);
+  background-color: var(--color-water-rain-soft);
+}
+
+.importar-plantillas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.importar-previa {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.importar-tab-excluida {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+.importar-resumen {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.importar-controles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.importar-controles .gestion-campo {
+  min-width: 240px;
+}
+
+.importar-controles .gestion-check {
+  margin-top: 26px;
+}
+
+.importar-fijos,
+.importar-columnas,
+.importar-muestra,
+.importar-errores {
+  margin-top: 14px;
+}
+
+.gestion-campo.importar-falta select,
+.gestion-campo.importar-falta input {
+  border-color: var(--color-gold-yellow-dark);
+  background-color: var(--color-gold-yellow-soft);
+}
+
+.importar-tabla th {
+  vertical-align: bottom;
+}
+
+.importar-tabla select {
+  min-width: 150px;
+  max-width: 220px;
+  padding: 6px 8px;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-card);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.importar-tabla th.importar-col-dudosa select {
+  border-color: var(--color-gold-yellow-dark);
+  background-color: var(--color-gold-yellow-soft);
+}
+
+.importar-tabla .importar-encabezado-original {
+  color: var(--color-text-muted);
+  font-weight: 600;
+  font-style: italic;
+}
+
+.importar-extra {
+  max-width: 280px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.importar-pie {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.importar-pie p {
+  margin: 0;
+}
+
+.importar-pie .gestion-form-acciones {
+  margin-top: 0;
+}
+
+.importar-pie-total {
+  font-weight: 700;
+  color: var(--color-primary-dark);
+}
+
+.importar-listo h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.importar-acciones-listo {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.importar-fila-deshecha td {
+  color: var(--color-text-muted);
+}
+
+.gestion-btn-agregar:disabled,
+.gestion-btn-peligro:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

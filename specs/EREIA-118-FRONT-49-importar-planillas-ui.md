@@ -44,6 +44,17 @@ cd frontend && npm run build && npm run lint
 
 Manual: con el backend local, importar `backend/services/importador/ejemplos/*`, corregir una columna, confirmar, ver los datos en la ficha y deshacer.
 
+## Decisiones tomadas en la implementación
+
+- El importador se abre dentro de Gestión, en el lugar de la ficha (sin ventana emergente ni ruta nueva): desde el botón «Importar planilla» de la lista de lotes (varios lotes) o del encabezado de la ficha (ese lote). Al volver a la ficha, esta se vuelve a cargar, así lo importado o deshecho se ve sin recargar la página.
+- La tabla de columnas muestra, por columna, el selector de destino, el encabezado original y hasta tres valores de ejemplo. Las columnas asignadas por parecido (confianza menor a 1) se resaltan. Un destino ya usado en otra columna aparece deshabilitado.
+- Debajo, «Así se va a guardar» muestra las primeras filas ya convertidas, y después la lista de filas con error con su motivo.
+- Cada cambio (tipo, columna, lote, valores para todas las filas, incluir hoja) llama a `POST /importaciones/{id}/revisar` y redibuja con la respuesta. Los campos de texto se aplican al salir del campo.
+- «Datos para todas las filas» muestra los datos obligatorios que faltan y los que se dedujeron del encabezado (por ejemplo, moneda), editables.
+- Al confirmar se muestra el resultado (registros por tipo, filas con error, avisos) con «Deshacer esta importación», «Importar otra planilla» y «Ver el lote».
+- La subida multipart y la descarga de plantillas usan `fetch` en `gestionClient.ts`; para eso `authClient.ts` exporta `urlBackend` y `parseErrorMessage`.
+- Sin verificación en navegador en esta entrega: build y lint en verde; el flujo de la API está cubierto por los tests de BACK-38.
+
 ## Fuera de alcance
 
 - Leer PDFs o fotos.
