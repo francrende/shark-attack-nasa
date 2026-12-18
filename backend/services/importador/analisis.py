@@ -215,8 +215,12 @@ def analizar_hoja(
     valores_fijos: dict[str, Any] | None = None,
     field_id: str | None = None,
     lotes: list[dict[str, Any]] | None = None,
+    fila_encabezado: int | None = None,
 ) -> ResultadoHoja:
-    """Analiza una hoja. ``mapeo`` (índice de columna -> campo) y ``valores_fijos`` son las correcciones del usuario."""
+    """Analiza una hoja. ``mapeo`` (índice de columna -> campo) y ``valores_fijos`` son las correcciones del usuario.
+
+    ``fila_encabezado`` (contada desde 1) reemplaza a la que se busca sola, por ejemplo la que propone el modelo.
+    """
     if tipo is not None and tipo not in TIPOS:
         raise ErrorMapeo(f"«{tipo}» no es un tipo de planilla conocido.")
     fijos_usuario = dict(valores_fijos or {})
@@ -244,7 +248,10 @@ def analizar_hoja(
     else:
         faltantes_anio = []
         formato = "largo"
-        indice_enc = ubicar_encabezado(filas)
+        if fila_encabezado is not None and 1 <= fila_encabezado <= len(filas):
+            indice_enc = fila_encabezado - 1
+        else:
+            indice_enc = ubicar_encabezado(filas)
         fila_encabezado = indice_enc + 1
         ancho = max((len(f) for f in filas), default=0)
         columnas = columnas_de(filas[indice_enc] if filas else [], ancho)

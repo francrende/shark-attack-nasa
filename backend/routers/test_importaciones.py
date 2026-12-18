@@ -235,3 +235,65 @@ def test_plantilla_se_descarga_sin_sesion(cliente):
     assert r.headers["content-type"] == XLSX
     assert "plantilla-gastos.xlsx" in r.headers["content-disposition"]
     assert cliente.get(f"{BASE}/plantillas/otra-cosa").status_code == 422
+
+
+# --- Planilla libre ---------------------------------------------------------------------------
+
+from routers.importaciones import get_cliente_modelo  # noqa: E402
+from services.importador.interpretacion import AVISO_SIN_MODELO, Propuesta  # noqa: E402
+from services.importador.test_interpretacion import ClienteModeloFalso, _propuesta  # noqa: E402
+
+GASTOS_LIBRE = (
+    "mis_gastos.csv",
+    "Mis cuentas de la campaña;;;;\n;;;;\nCuándo;Qué fue;En qué;Plata;A quién\n"
+    "15/10/2024;Semillas;Soja grupo 4;850.000;Semillería\n"
+    "20/10/2024;Fertilizantes;Superfosfato;1.240.000,50;Agronomía\n"
+    "02/11/2024;Combustible;Gasoil siembra;320.000;Estación\n".encode("utf-8"),
+)
+
+
+def _con_modelo(cliente, modelo):
+    app.dependency_overrides[get_cliente_modelo] = lambda: modelo
+    return modelo
+
+
+def test_planilla_libre_usa_lo_que_propone_el_modelo_y_se_guarda_en_su_tabla(cliente):
+    modelo = _con_modelo(cliente, ClienteModeloFalso(Propuesta(hojas=[_propuesta(nombre="mis_gastos")])))
+    r = _subir(cliente, GASTOS_LIBRE, modo="libre", field_id=LOMA)
+    assert r.status_code == 201, r.text
+    cuerpo = r.json()
+    hoja = cuerpo["hojas"][0]
+    assert cuerpo["modo"] == "libre" and len(modelo.llamadas) == 1
+    assert (hoja["tipo"], hoja["fila_encabezado"], hoja["filas_validas"]) == ("gastos", 3, 3)
+    assert hoja["titulo"] == "Gastos de la campaña" and hoja["confianza"] == "alta"
+    assert hoja["valores_fijos"]["moneda"] == "ARS"
+
+    confirmada = cliente.post(f"{BASE}/{cuerpo['id']}/confirmar").json()
+    assert confirmada["insertados"] == {"gastos": 3}
+    assert sorted(g["monto"] for g in cliente.db["gastos"]) == [320000.0, 850000.0, 1240000.5]
+
+
+def test_planilla_libre_sin_modelo_avisa_y_sigue_con_reglas(cliente):
+    r = _subir(cliente, GASTOS_LIBRE, modo="libre", field_id=LOMA)
+    assert r.status_code == 201, r.text
+    hoja = r.json()["hojas"][0]
+    assert hoja["avisos"][0] == AVISO_SIN_MODELO
+    assert hoja["titulo"] is None and hoja["confianza"] is None
+
+
+def test_planilla_estructurada_y_lluvias_por_mes_no_llaman_al_modelo(cliente):
+    modelo = _con_modelo(cliente, ClienteModeloFalso(Propuesta(hojas=[])))
+    assert _subir(cliente, "laboratorio_suelo.xlsx").json()["modo"] == "estructurada"
+    assert _subir(cliente, "lluvias_por_mes.xlsx", modo="libre", field_id=LOMA).status_code == 201
+    assert modelo.llamadas == []
+
+
+def test_revisar_con_otro_tipo_conserva_la_descripcion_y_el_encabezado(cliente):
+    _con_modelo(cliente, ClienteModeloFalso(Propuesta(hojas=[_propuesta(nombre="mis_gastos", fila_encabezado=2)])))
+    importacion = _subir(cliente, GASTOS_LIBRE, modo="libre", field_id=LOMA).json()
+    assert importacion["hojas"][0]["fila_encabezado"] == 2
+    r = cliente.post(f"{BASE}/{importacion['id']}/revisar", json={"hojas": [{"nombre": "mis_gastos", "tipo": "registros"}]})
+    assert r.status_code == 200, r.text
+    hoja = r.json()["hojas"][0]
+    assert hoja["tipo"] == "registros" and hoja["titulo"] == "Gastos de la campaña"
+    assert hoja["fila_encabezado"] == 2  # dónde está el encabezado no depende del tipo

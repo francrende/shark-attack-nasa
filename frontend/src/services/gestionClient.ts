@@ -2,6 +2,7 @@ import type {
   FichaLoteResponse,
   ImportacionResponse,
   ImportacionResumen,
+  ModoImportacion,
   RevisionImportacion,
   TipoImportacion,
 } from '../types/api'
@@ -94,11 +95,14 @@ const SIN_CONEXION = 'No fue posible conectar con el servidor. Verifique que el 
 export async function subirPlanilla(
   token: string,
   archivo: File,
-  fieldId: string | null
+  fieldId: string | null,
+  opciones: { modo: ModoImportacion; tipo?: TipoImportacion }
 ): Promise<ImportacionResponse> {
   const form = new FormData()
   form.append('archivo', archivo)
   if (fieldId) form.append('field_id', fieldId)
+  form.append('modo', opciones.modo)
+  if (opciones.tipo) form.append('tipo', opciones.tipo)
   let response: Response
   try {
     // Sin Content-Type: el navegador arma el multipart con su separador.

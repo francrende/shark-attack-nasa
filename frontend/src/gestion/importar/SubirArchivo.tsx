@@ -9,6 +9,9 @@ interface Props {
   lotes: UserField[]
   fieldIdInicial: string | null
   ocupado: boolean
+  /** Lo que el usuario tiene que saber antes de subir (por ejemplo, adónde se manda la muestra). */
+  aviso?: string | null
+  textoOcupado?: string
   onSubir: (archivo: File, fieldId: string | null) => void
 }
 
@@ -26,7 +29,14 @@ function problemaDelArchivo(archivo: File): string | null {
   return null
 }
 
-export function SubirArchivo({ lotes, fieldIdInicial, ocupado, onSubir }: Props) {
+export function SubirArchivo({
+  lotes,
+  fieldIdInicial,
+  ocupado,
+  aviso = null,
+  textoOcupado = 'Leyendo la planilla…',
+  onSubir,
+}: Props) {
   const [fieldId, setFieldId] = useState<string>(fieldIdInicial ?? '')
   const [problema, setProblema] = useState<string | null>(null)
   const [arrastrando, setArrastrando] = useState(false)
@@ -87,12 +97,13 @@ export function SubirArchivo({ lotes, fieldIdInicial, ocupado, onSubir }: Props)
         />
         <button type="button" className="gestion-btn-agregar" onClick={() => input.current?.click()} disabled={ocupado}>
           <Upload size={15} aria-hidden="true" />
-          <span>{ocupado ? 'Leyendo la planilla…' : 'Elegir archivo'}</span>
+          <span>{ocupado ? textoOcupado : 'Elegir archivo'}</span>
         </button>
         <p className="gestion-ayuda">
           Excel (.xlsx) o .csv, hasta 5 MB. Puede tener varias hojas. Antes de guardar va a ver cómo se interpretó.
         </p>
       </div>
+      {aviso && <p className="gestion-nota importar-aviso-envio">{aviso}</p>}
       {problema && (
         <p className="gestion-error" role="alert">
           {problema}

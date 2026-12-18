@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, CheckCircle2, Undo2, Upload } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, FlaskConical, Sparkles, Undo2, Upload } from 'lucide-react'
 import type { ImportacionResponse, RevisionImportacion, TipoImportacion, UserField } from '../../types/api'
 import {
   confirmarImportacion,
@@ -22,6 +22,13 @@ interface Props {
   onVerLote: (lote: UserField) => void
 }
 
+/** suelo: informe de laboratorio, con reglas. libre: cualquier planilla, interpretada por el sistema. */
+type Opcion = 'suelo' | 'libre'
+
+const AVISO_LIBRE =
+  'Para entender la planilla se envía una muestra de hasta 20 filas a un servicio de inteligencia artificial ' +
+  '(Anthropic). No se guarda nada hasta que usted confirme.'
+
 function mensaje(err: unknown, porDefecto: string): string {
   return err instanceof Error ? err.message : porDefecto
 }
@@ -39,6 +46,7 @@ function loteDestino(importacion: ImportacionResponse, lotes: UserField[]): User
 
 export function ImportarPlanilla({ token, lotes, fieldId, onCerrar, onVerLote }: Props) {
   const [importacion, setImportacion] = useState<ImportacionResponse | null>(null)
+  const [opcion, setOpcion] = useState<Opcion | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [versionHistorial, setVersionHistorial] = useState(0)
@@ -58,7 +66,13 @@ export function ImportarPlanilla({ token, lotes, fieldId, onCerrar, onVerLote }:
   }
 
   const subir = (archivo: File, destino: string | null) =>
-    ejecutar(async () => setImportacion(await subirPlanilla(token, archivo, destino)), 'No fue posible leer la planilla.')
+    ejecutar(async () => {
+      const opciones =
+        opcion === 'libre'
+          ? { modo: 'libre' as const }
+          : { modo: 'estructurada' as const, tipo: 'analisis_suelo' as const }
+      setImportacion(await subirPlanilla(token, archivo, destino, opciones))
+    }, 'No fue posible leer la planilla.')
 
   const revisar = (revision: RevisionImportacion) => {
     if (!importacion) return
@@ -99,7 +113,7 @@ export function ImportarPlanilla({ token, lotes, fieldId, onCerrar, onVerLote }:
         <div>
           <h2 className="section-title">Importar planilla</h2>
           <p className="ficha-lote-sub">
-            {lote ? `Datos del lote ${lote.nombre}` : 'Análisis de suelo, humedad, lluvias, gastos, labores u otros registros'}
+            {lote ? `Datos del lote ${lote.nombre}` : 'Análisis de suelo de laboratorio u otras planillas propias'}
           </p>
         </div>
         <button type="button" className="gestion-btn-secundario" onClick={onCerrar}>
@@ -111,13 +125,55 @@ export function ImportarPlanilla({ token, lotes, fieldId, onCerrar, onVerLote }:
       <div className="ficha-lote-cuerpo">
         {!importacion && (
           <>
-            <SubirArchivo lotes={lotes} fieldIdInicial={fieldId} ocupado={ocupado} onSubir={subir} />
+            <section className="gestion-seccion" aria-label="Qué planilla quiere importar">
+              <h3>¿Qué planilla quiere importar?</h3>
+              <div className="importar-opciones" role="radiogroup">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={opcion === 'suelo'}
+                  className={`importar-opcion ${opcion === 'suelo' ? 'elegida' : ''}`}
+                  onClick={() => setOpcion('suelo')}
+                  disabled={ocupado}
+                >
+                  <FlaskConical size={22} aria-hidden="true" />
+                  <strong>Análisis de suelo de laboratorio</strong>
+                  <span>El informe que le manda el laboratorio, con fósforo, materia orgánica, pH y otros nutrientes.</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={opcion === 'libre'}
+                  className={`importar-opcion ${opcion === 'libre' ? 'elegida' : ''}`}
+                  onClick={() => setOpcion('libre')}
+                  disabled={ocupado}
+                >
+                  <Sparkles size={22} aria-hidden="true" />
+                  <strong>Otra planilla</strong>
+                  <span>
+                    Gastos, labores, lluvias, un cuaderno de campo o cualquier registro propio. El sistema la lee y propone
+                    cómo guardarla.
+                  </span>
+                </button>
+              </div>
+            </section>
+            {opcion && (
+              <SubirArchivo
+                key={opcion}
+                lotes={lotes}
+                fieldIdInicial={fieldId}
+                ocupado={ocupado}
+                aviso={opcion === 'libre' ? AVISO_LIBRE : null}
+                textoOcupado={opcion === 'libre' ? 'Interpretando la planilla…' : 'Leyendo la planilla…'}
+                onSubir={subir}
+              />
+            )}
             {error && (
               <div className="gestion-error-bloque" role="alert">
                 <span>{error}</span>
               </div>
             )}
-            <Plantillas />
+            {opcion === 'suelo' && <Plantillas tipos={['analisis_suelo']} />}
             <HistorialImportaciones token={token} lotes={lotes} fieldId={fieldId} version={versionHistorial} />
           </>
         )}

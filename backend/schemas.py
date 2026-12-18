@@ -1008,6 +1008,9 @@ class FichaLoteResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 TipoImportacion = Literal["analisis_suelo", "mediciones_humedad", "lluvias", "gastos", "labores", "registros"]
+# estructurada: detección por nombres de columna. libre: un modelo de lenguaje propone tipo y columnas.
+ModoImportacion = Literal["estructurada", "libre"]
+ConfianzaInterpretacion = Literal["alta", "media", "baja"]
 EstadoImportacion = Literal["vista_previa", "confirmada", "deshecha"]
 FormatoHoja = Literal["largo", "lluvia_diaria", "lluvia_mensual"]
 
@@ -1059,6 +1062,10 @@ class HojaImportacion(BaseModel):
     errores: list[ErrorFila]
     errores_total: int
     avisos: list[str]
+    # Solo en modo libre: lo que entendió el modelo de la hoja.
+    titulo: str | None = None
+    descripcion: str | None = None
+    confianza: ConfianzaInterpretacion | None = None
 
 
 class TipoImportacionOpcion(BaseModel):
@@ -1072,6 +1079,7 @@ class ImportacionResponse(BaseModel):
     estado: EstadoImportacion
     field_id: UUID | None = None
     created_at: datetime
+    modo: ModoImportacion = "estructurada"
     filas_ok: int = 0
     filas_error: int = 0
     hojas: list[HojaImportacion]

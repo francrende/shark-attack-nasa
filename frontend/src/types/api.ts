@@ -395,6 +395,9 @@ export type TipoImportacion =
   | 'labores'
   | 'registros'
 export type EstadoImportacion = 'vista_previa' | 'confirmada' | 'deshecha'
+/** estructurada: detección por nombres de columna. libre: un modelo de lenguaje propone tipo y columnas. */
+export type ModoImportacion = 'estructurada' | 'libre'
+export type ConfianzaInterpretacion = 'alta' | 'media' | 'baja'
 export type FormatoHoja = 'largo' | 'lluvia_diaria' | 'lluvia_mensual'
 
 export interface ColumnaImportacion {
@@ -433,6 +436,10 @@ export interface HojaImportacion {
   errores: { fila: number; mensaje: string }[]
   errores_total: number
   avisos: string[]
+  /** Solo en modo libre: lo que entendió el sistema de la hoja. */
+  titulo?: string | null
+  descripcion?: string | null
+  confianza?: ConfianzaInterpretacion | null
 }
 
 /** Vista previa, revisión o resultado de confirmar una importación. */
@@ -440,6 +447,7 @@ export interface ImportacionResponse {
   id: string
   archivo_nombre: string
   estado: EstadoImportacion
+  modo: ModoImportacion
   field_id: string | null
   created_at: string
   filas_ok: number

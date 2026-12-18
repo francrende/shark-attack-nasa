@@ -166,6 +166,8 @@ interface PropsHoja {
 
 function PanelHoja({ hoja, importacion, lugar, ocupado, onRevisar }: PropsHoja) {
   const idTipo = useId()
+  // Solo la planilla libre puede ir a cualquier tipo; la de laboratorio es siempre análisis de suelo.
+  const libre = importacion.modo === 'libre'
   const campos = new Map(hoja.campos_disponibles.map((c) => [c.campo, c]))
   const fijos = [
     ...hoja.faltantes.filter((f) => f.campo !== 'lote'),
@@ -177,28 +179,35 @@ function PanelHoja({ hoja, importacion, lugar, ocupado, onRevisar }: PropsHoja) 
 
   return (
     <section className="gestion-seccion importar-hoja" aria-label={`Hoja ${hoja.nombre}`}>
+      {(hoja.titulo || hoja.descripcion) && (
+        <div className="importar-interpretacion">
+          {hoja.titulo && <strong>{hoja.titulo}</strong>}
+          {hoja.descripcion && <p>{hoja.descripcion}</p>}
+        </div>
+      )}
       <p className="importar-resumen">
         <strong>{ETIQUETAS_TIPO[hoja.tipo]}</strong>: {plural(hoja.filas_validas, 'fila lista', 'filas listas')} de{' '}
         {formatNumero(hoja.total_filas)}, {lugar}.
       </p>
 
       <div className="importar-controles">
-        <div className="gestion-campo">
-          <label htmlFor={idTipo}>Qué datos tiene esta hoja</label>
-          <select
-            id={idTipo}
-            value={hoja.tipo}
-            onChange={(e) => onRevisar({ tipo: e.target.value as TipoImportacion, mapeo: undefined, valores_fijos: undefined })}
-            disabled={ocupado}
-          >
-            {importacion.tipos_disponibles.map((t) => (
-              <option key={t.tipo} value={t.tipo}>
-                {t.etiqueta}
-                {t.tipo === hoja.tipo_detectado ? ' (detectado)' : ''}
-              </option>
-            ))}
-          </select>
-        </div>
+        {libre && (
+          <div className="gestion-campo">
+            <label htmlFor={idTipo}>Dónde se guarda</label>
+            <select
+              id={idTipo}
+              value={hoja.tipo}
+              onChange={(e) => onRevisar({ tipo: e.target.value as TipoImportacion, mapeo: undefined, valores_fijos: undefined })}
+              disabled={ocupado}
+            >
+              {importacion.tipos_disponibles.map((t) => (
+                <option key={t.tipo} value={t.tipo}>
+                  {t.etiqueta}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <label className="gestion-check">
           <input
             type="checkbox"

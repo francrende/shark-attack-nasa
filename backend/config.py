@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     # BACK-18: false desactiva la capa de Supabase (tests, o para aislar un problema).
     cache_persistente: bool = True
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
+    # Modelo de lenguaje para la planilla libre. Solo backend. Vacía = detección por nombres de columna.
+    anthropic_api_key: str = ""
 
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
