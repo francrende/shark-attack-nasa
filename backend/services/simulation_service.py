@@ -100,7 +100,6 @@ def armar_respuesta(
         escenarios_historicos=escenarios,
         campana=request.campana,
         cultivo_anterior=request.cultivo_anterior,
-        objetivo_productor=request.objetivo_productor,
         carbono_organico_g_kg=perfil.carbono_organico_g_kg,
         phh2o=perfil.ph,
         arena_pct=perfil.arena_pct,

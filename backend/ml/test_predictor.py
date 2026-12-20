@@ -20,8 +20,12 @@ from backend.ml.predictor import (
     THERMAL_RISK_THRESHOLDS,
     AgroPredictor,
     apply_what_if_simulation,
+    OBJETIVOS_ANALIZADOS,
     build_ensemble_risk_sentence,
+    build_objectives_analysis,
+    build_objectives_summary,
     classify_crop_risk,
+    compute_scores_by_objective,
     classify_summer_thermal_risk,
     crop_prose_name,
     crop_with_article,
@@ -75,7 +79,6 @@ class TestAgroPredictorML4(unittest.TestCase):
             features=self.context_drought_features,
             campana="verano",
             cultivo_anterior="soja_primera",
-            objetivo_productor="equilibrio",
             carbono_organico_g_kg=18.4,
             ubicacion={"lat": -33.95, "lon": -60.57},
         )
@@ -225,7 +228,6 @@ class TestAgroPredictorML4(unittest.TestCase):
             features=winter_features,
             campana="invierno",
             cultivo_anterior="soja_primera",
-            objetivo_productor="conservacion_suelo",
         )
         self.assertEqual(len(resp["ranking_cultivos"]), 5)
         self.assertEqual(len(resp["cobertura_12_meses"]["calendario"]), 12)
@@ -452,7 +454,7 @@ class TestEnsembleML5(unittest.TestCase):
              "perfil_mercado", "factores_clave_ml", "explicacion"],
         )
         for item in resp["ranking_cultivos"]:
-            self.assertEqual(set(item), {"cultivo", "score_final", "riesgo", "sub_scores", "fuera_de_ventana_siembra", "motivo_no_sembrable"})
+            self.assertEqual(set(item), {"cultivo", "score_final", "puntaje_por_objetivo", "riesgo", "sub_scores", "fuera_de_ventana_siembra", "motivo_no_sembrable"})
 
     def test_09_contract_with_scenarios(self) -> None:
         """Con escenarios, S_hidro es el promedio y se agregan los campos del contrato §5."""
@@ -923,7 +925,7 @@ class TestDistribucionPredictivaML16(unittest.TestCase):
         out = run_recommendation(
             features={**self.current, "frecuencia_tormentas_extremas": 1.0, "frecuencia_estres_termico": 6.0,
                       "frecuencia_riesgo_helada": 0.0},
-            campana="verano", cultivo_anterior="soja_primera", objetivo_productor="equilibrio",
+            campana="verano", cultivo_anterior="soja_primera",
             escenarios_historicos=ENSEMBLE_SCENARIOS,
         )
         for item in out["ranking_cultivos"]:
@@ -1118,3 +1120,106 @@ class TestSeguimientoML18(unittest.TestCase):
                 self.actuales, self.hist_ev, self.hist_ll, self.obs_ev, self.obs_ll,
                 "vicia_cobertura", date(2026, 3, 10), date(2026, 5, 1),
             )
+
+
+def _item(cultivo, hidro, suelo, *, meses=4, sembrable=True, riesgo="bajo"):
+    return {
+        "cultivo": cultivo,
+        "sub_scores": {"hidroclimatico": hidro, "suelo": suelo},
+        "puntaje_por_objetivo": compute_scores_by_objective(hidro, suelo),
+        "meses_suelo_desnudo": meses,
+        "riesgo": riesgo,
+        "motivo_no_sembrable": None if sembrable else "Lote ocupado.",
+    }
+
+
+def _ganadores(analisis):
+    return {a["objetivo"]: a["cultivo"] for a in analisis}
+
+
+def _datos(ranking, probs=None):
+    return {
+        i["cultivo"]: {**i, "prob_anio_malo": (probs or {}).get(i["cultivo"])} for i in ranking
+    }
+
+
+class TestAnalisisObjetivos(unittest.TestCase):
+    """Los tres enfoques se calculan a la vez; la recomendación es la de equilibrio."""
+
+    def test_puntajes_por_objetivo_usan_los_pesos_de_cada_enfoque(self) -> None:
+        puntajes = compute_scores_by_objective(80.0, 60.0)
+        self.assertEqual(list(puntajes), list(OBJETIVOS_ANALIZADOS))
+        for objetivo, valor in puntajes.items():
+            self.assertEqual(valor, compute_hybrid_final_score(80.0, 60.0, objetivo))
+
+    def test_mismo_cultivo_en_los_tres_enfoques(self) -> None:
+        ranking = [_item("maiz_tardio", 70, 70), _item("soja_primera", 50, 40)]
+        analisis = build_objectives_analysis(ranking, "maiz_tardio")
+        self.assertEqual(set(_ganadores(analisis).values()), {"maiz_tardio"})
+        self.assertTrue(all(a["es_recomendado"] for a in analisis))
+        resumen = build_objectives_summary(analisis, _datos(ranking))
+        self.assertIn("los tres enfoques", resumen)
+
+    def test_enfoques_con_cultivos_distintos(self) -> None:
+        ranking = [
+            _item("soja_primera", 72, 48, meses=7),  # equilibrio 60
+            _item("girasol", 80, 30, meses=7),  # mejor en clima, suelo crítico
+            _item("maiz_tardio", 38, 80, meses=3),  # mejor en suelo
+        ]
+        analisis = build_objectives_analysis(ranking, "soja_primera")
+        self.assertEqual(
+            _ganadores(analisis),
+            {"resiliencia_hidroclimatica": "girasol", "equilibrio": "soja_primera", "conservacion_suelo": "maiz_tardio"},
+        )
+        self.assertEqual([a["es_recomendado"] for a in analisis], [False, True, False])
+        resumen = build_objectives_summary(
+            analisis, _datos(ranking, {"soja_primera": 0.20, "girasol": 0.12, "maiz_tardio": 0.30})
+        )
+        self.assertIn("Con igual peso para clima y suelo, conviene Soja de Primera.", resumen)
+        self.assertIn("Si prioriza resistir el clima, conviene Girasol", resumen)
+        self.assertIn("12 % contra 20 %", resumen)
+        self.assertIn("deja 4 meses menos de suelo desnudo", resumen)
+        self.assertIn("30 % contra 20 %", resumen)
+
+    def test_sin_cultivos_sembrables_igual_elige_el_mejor(self) -> None:
+        ranking = [_item("trigo", 60, 60, sembrable=False), _item("cebada", 40, 70, sembrable=False)]
+        analisis = build_objectives_analysis(ranking, "trigo")
+        self.assertEqual(_ganadores(analisis)["equilibrio"], "trigo")
+        self.assertEqual(_ganadores(analisis)["conservacion_suelo"], "cebada")
+
+    def test_no_sembrable_no_gana_si_hay_otro(self) -> None:
+        ranking = [_item("soja_segunda", 90, 90, sembrable=False), _item("soja_primera", 50, 50)]
+        analisis = build_objectives_analysis(ranking, "soja_primera")
+        self.assertEqual(set(_ganadores(analisis).values()), {"soja_primera"})
+
+    def test_cultivo_sin_rinde_gana_en_conservacion(self) -> None:
+        ranking = [_item("trigo", 75, 50, meses=5), _item("vicia_cobertura", 38, 85, meses=1)]
+        rindes = {"trigo": {"esperado": 3500.0, "anio_malo": 2500.0, "anio_bueno": 4300.0, "normal": 3400.0}, "vicia_cobertura": None}
+        analisis = build_objectives_analysis(ranking, "trigo", rinde_por_cultivo=rindes)
+        conservacion = analisis[-1]
+        self.assertEqual(conservacion["cultivo"], "vicia_cobertura")
+        self.assertIsNone(conservacion["rinde_kg_ha"])
+        self.assertEqual(analisis[0]["rinde_kg_ha"]["esperado"], 3500.0)
+        resumen = build_objectives_summary(analisis, _datos(ranking))
+        self.assertIn("Vicia de cobertura", resumen)
+        self.assertIn("deja 4 meses menos de suelo desnudo", resumen)
+        self.assertIn("responde peor al agua y al clima", resumen)
+
+    def test_respuesta_completa_trae_los_tres_enfoques(self) -> None:
+        out = run_recommendation(
+            features={
+                "gwetroot_saturacion_pct": 46.0, "gwettop_saturacion_pct": 35.0,
+                "tendencia_humedad_15d_pct": -4.4, "anomalia_lluvia_90d_pct": -20.0,
+                "indice_aridez_evaporativa": 0.75, "pendiente_terreno_pct": 1.5,
+                "elevacion_m": 69.0, "textura_arcilla_pct": 23.4,
+                "frecuencia_tormentas_extremas": 1.0, "frecuencia_estres_termico": 6.0,
+                "frecuencia_riesgo_helada": 0.0, "lluvia_periodo_critico_mm": 250.0,
+            },
+            campana="verano",
+            cultivo_anterior="soja_primera",
+        )
+        self.assertEqual([a["objetivo"] for a in out["analisis_objetivos"]], list(OBJETIVOS_ANALIZADOS))
+        self.assertEqual(out["analisis_objetivos"][1]["cultivo"], out["recomendacion_principal"]["cultivo"])
+        self.assertTrue(out["resumen_objetivos"])
+        for item in out["ranking_cultivos"]:
+            self.assertEqual(item["puntaje_por_objetivo"]["equilibrio"], item["score_final"])

@@ -553,7 +553,13 @@ class SimulateRequest(_Estricto):
     coordenadas: Coordenadas
     campana: Campana
     cultivo_anterior: str | None = None
-    objetivo_productor: ObjetivoProductor = "equilibrio"
+    # Obsoleto: la respuesta analiza los tres enfoques (`analisis_objetivos`). Se sigue aceptando
+    # porque el front y el back se despliegan por separado y un front viejo no debe recibir 422.
+    objetivo_productor: ObjetivoProductor | None = Field(
+        default=None,
+        deprecated=True,
+        description="Obsoleto y sin efecto: la respuesta trae los tres enfoques en `analisis_objetivos`.",
+    )
     simulacion_what_if: SimulacionWhatIf | None = None
     # BACK-24: campo guardado. Con él, suelo y topografía salen de public.fields (si son reales)
     # y lo que falte se busca y se guarda. Requiere Bearer token. Sin él, todo sigue como §5.
@@ -691,9 +697,29 @@ class RecomendacionPrincipal(BaseModel):
     explicacion: str
 
 
-class ItemRanking(CamposDistribucionPredictiva):
+class PuntajePorObjetivo(BaseModel):
+    """Puntaje final del cultivo con los pesos (clima, suelo) de cada enfoque."""
+
+    resiliencia_hidroclimatica: float
+    equilibrio: float
+    conservacion_suelo: float
+
+
+class AnalisisObjetivoOut(BaseModel):
+    """Mejor cultivo sembrable de un enfoque. ML-28 va a sumar el enfoque ``mayor_margen``."""
+
+    objetivo: ObjetivoProductor
     cultivo: str
     score_final: float
+    riesgo: NivelRiesgo
+    rinde_kg_ha: RindeKgHaOut | None = None
+    es_recomendado: bool = Field(description="Si coincide con el cultivo de `recomendacion_principal`.")
+
+
+class ItemRanking(CamposDistribucionPredictiva):
+    cultivo: str
+    score_final: float = Field(description="Puntaje con igual peso para clima y suelo (enfoque de equilibrio).")
+    puntaje_por_objetivo: PuntajePorObjetivo | None = None
     riesgo: NivelRiesgo
     # ML-16: aptitud frente al agua y el clima y aporte al suelo de cada cultivo (no solo del ganador)
     sub_scores: SubScores | None = None
@@ -746,6 +772,13 @@ class SimulateResponse(BaseModel):
     perfil_suelo: PerfilSueloOut
     anomalias_detectadas: list[AnomaliaDetectada]
     recomendacion_principal: RecomendacionPrincipal
+    analisis_objetivos: list[AnalisisObjetivoOut] = Field(
+        default_factory=list,
+        description="Ganador de cada enfoque: resistir el clima, equilibrio y cuidar el suelo.",
+    )
+    resumen_objetivos: str = Field(
+        default="", description="Qué se gana y qué se resigna con cada enfoque, en lenguaje de productor."
+    )
     ranking_cultivos: list[ItemRanking]
     validacion_local_requerida: ValidacionLocal
     cobertura_12_meses: Cobertura12Meses

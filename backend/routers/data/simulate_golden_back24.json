@@ -1,5 +1,49 @@
 {
  "advertencias": [],
+ "analisis_objetivos": [
+  {
+   "cultivo": "maiz_tardio",
+   "es_recomendado": true,
+   "objetivo": "resiliencia_hidroclimatica",
+   "riesgo": "bajo",
+   "rinde_kg_ha": {
+    "anio_bueno": 10450.0,
+    "anio_malo": 5500.0,
+    "esperado": 8300.0,
+    "motivo_sin_dato": null,
+    "normal": 7700.0
+   },
+   "score_final": 66.3
+  },
+  {
+   "cultivo": "maiz_tardio",
+   "es_recomendado": true,
+   "objetivo": "equilibrio",
+   "riesgo": "bajo",
+   "rinde_kg_ha": {
+    "anio_bueno": 10450.0,
+    "anio_malo": 5500.0,
+    "esperado": 8300.0,
+    "motivo_sin_dato": null,
+    "normal": 7700.0
+   },
+   "score_final": 74.5
+  },
+  {
+   "cultivo": "maiz_tardio",
+   "es_recomendado": true,
+   "objetivo": "conservacion_suelo",
+   "riesgo": "bajo",
+   "rinde_kg_ha": {
+    "anio_bueno": 10450.0,
+    "anio_malo": 5500.0,
+    "esperado": 8300.0,
+    "motivo_sin_dato": null,
+    "normal": 7700.0
+   },
+   "score_final": 81.1
+  }
+ ],
  "anomalias_detectadas": [],
  "cobertura_12_meses": {
   "calendario": [
@@ -136,6 +180,11 @@
    "prob_anio_malo_tipica": 0.28,
    "puntaje_anio_bueno": 85.9,
    "puntaje_anio_malo": 21.3,
+   "puntaje_por_objetivo": {
+    "conservacion_suelo": 81.1,
+    "equilibrio": 74.5,
+    "resiliencia_hidroclimatica": 66.3
+   },
    "riesgo": "bajo",
    "rinde_kg_ha": {
     "anio_bueno": 10450.0,
@@ -162,6 +211,11 @@
    "prob_anio_malo_tipica": 0.26,
    "puntaje_anio_bueno": 78.1,
    "puntaje_anio_malo": 10.5,
+   "puntaje_por_objetivo": {
+    "conservacion_suelo": 79.8,
+    "equilibrio": 72.4,
+    "resiliencia_hidroclimatica": 63.1
+   },
    "riesgo": "bajo",
    "rinde_kg_ha": {
     "anio_bueno": 7500.0,
@@ -188,6 +242,11 @@
    "prob_anio_malo_tipica": 0.18,
    "puntaje_anio_bueno": 70.8,
    "puntaje_anio_malo": 25.9,
+   "puntaje_por_objetivo": {
+    "conservacion_suelo": 61.7,
+    "equilibrio": 58.2,
+    "resiliencia_hidroclimatica": 53.8
+   },
    "riesgo": "medio",
    "rinde_kg_ha": {
     "anio_bueno": 3900.0,
@@ -214,6 +273,11 @@
    "prob_anio_malo_tipica": 0.29,
    "puntaje_anio_bueno": 92.6,
    "puntaje_anio_malo": 22.0,
+   "puntaje_por_objetivo": {
+    "conservacion_suelo": 32.8,
+    "equilibrio": 39.9,
+    "resiliencia_hidroclimatica": 48.7
+   },
    "riesgo": "alto",
    "rinde_kg_ha": {
     "anio_bueno": 3200.0,
@@ -240,6 +304,11 @@
    "prob_anio_malo_tipica": 0.24,
    "puntaje_anio_bueno": 80.0,
    "puntaje_anio_malo": 22.5,
+   "puntaje_por_objetivo": {
+    "conservacion_suelo": 29.9,
+    "equilibrio": 37.3,
+    "resiliencia_hidroclimatica": 46.7
+   },
    "riesgo": "alto",
    "rinde_kg_ha": {
     "anio_bueno": 5600.0,
@@ -266,6 +335,11 @@
    "prob_anio_malo_tipica": 0.28,
    "puntaje_anio_bueno": 74.7,
    "puntaje_anio_malo": 9.3,
+   "puntaje_por_objetivo": {
+    "conservacion_suelo": 78.0,
+    "equilibrio": 69.3,
+    "resiliencia_hidroclimatica": 58.5
+   },
    "riesgo": "medio",
    "rinde_kg_ha": {
     "anio_bueno": 9600.0,
@@ -331,6 +405,7 @@
    "suelo": 91.0
   }
  },
+ "resumen_objetivos": "Maíz Tardío conviene en los tres enfoques: la elección no cambia si prioriza el clima, el suelo o los dos por igual.",
  "telemetria_nasa": {
   "anomalia_lluvia_90d_pct": -6.17,
   "fecha_ultimo_dato_valido": "2026-11-11",
