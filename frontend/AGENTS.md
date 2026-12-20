@@ -80,7 +80,7 @@ Español formal, sin voseo ("Seleccione", no "Tocá"). Frases de 20 palabras o m
 | `EVPTRNS` | Demanda de agua del ambiente |
 | `soc`, `clay/sand/silt`, `phh2o` | Materia orgánica · Tipo de suelo ("Franco limoso") · Acidez del suelo (pH) |
 | `S_hidroclimatico` / `S_suelo` / `score_final` | Aptitud frente al agua y el clima / Aporte al suelo y la rotación / Puntaje general |
-| `objetivo_productor` | Prioridad de manejo (Seguridad frente a sequía · Equilibrio · Conservación del suelo) |
+| `analisis_objetivos` | "Según qué priorice": Seguridad frente a sequía · Equilibrio · Conservación del suelo. No se elige: se muestran los tres y el recomendado es el de equilibrio (`objetivo_productor` está obsoleto y no se manda) |
 | `cultivo_anterior` / `campana` | Cultivo antecesor en el lote / Campaña fina (invierno) · gruesa (verano) |
 | `simulacion_what_if` | Simulación de escenarios |
 | `prob_anio_malo` | Frecuencia: "3 de cada 10 campañas" |

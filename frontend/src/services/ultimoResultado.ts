@@ -7,9 +7,11 @@
  * sigue funcionando sin resultado guardado.
  */
 
-import type { Campana, CultivoAnterior, ObjetivoProductor, SimulateResponse } from '../types/api'
+import type { Campana, CultivoAnterior, SimulateResponse } from '../types/api'
 
-const PREFIJO = 'ereia.ultimoResultado.v1:'
+// v2: la respuesta ya no depende del objetivo (trae los tres enfoques). Las entradas v1 se borran.
+const PREFIJO = 'ereia.ultimoResultado.v2:'
+const PREFIJOS_VIEJOS = ['ereia.ultimoResultado.v1:']
 const MAXIMO_ENTRADAS = 20
 /** Más viejo que esto, el aviso agrega que puede estar desactualizado. */
 export const DIAS_DESACTUALIZADO = 7
@@ -20,7 +22,6 @@ export interface ClaveResultado {
   lon: number
   campana: Campana
   cultivoAnterior: CultivoAnterior
-  objetivo: ObjetivoProductor
 }
 
 export interface ResultadoGuardado {
@@ -30,7 +31,7 @@ export interface ResultadoGuardado {
 
 export function claveResultado(c: ClaveResultado): string {
   const lugar = c.fieldId ? `campo:${c.fieldId}` : `coord:${c.lat.toFixed(3)},${c.lon.toFixed(3)}`
-  return `${PREFIJO}${lugar}|${c.campana}|${c.cultivoAnterior}|${c.objetivo}`
+  return `${PREFIJO}${lugar}|${c.campana}|${c.cultivoAnterior}`
 }
 
 function almacen(): Storage | null {
@@ -52,17 +53,23 @@ function leer(storage: Storage, clave: string): ResultadoGuardado | null {
   }
 }
 
-/** Descarta las entradas más viejas para no pasar de `MAXIMO_ENTRADAS`. */
+/** Descarta las entradas de versiones viejas y las más antiguas, para no pasar de `MAXIMO_ENTRADAS`. */
 function podar(storage: Storage): void {
   const entradas: { clave: string; fecha: string }[] = []
+  const viejas: string[] = []
   for (let i = 0; i < storage.length; i += 1) {
     const clave = storage.key(i)
-    if (!clave?.startsWith(PREFIJO)) continue
+    if (!clave) continue
+    if (PREFIJOS_VIEJOS.some((p) => clave.startsWith(p))) {
+      viejas.push(clave)
+      continue
+    }
+    if (!clave.startsWith(PREFIJO)) continue
     const valor = leer(storage, clave)
     entradas.push({ clave, fecha: valor?.consultadoEn ?? '' })
   }
   entradas.sort((a, b) => b.fecha.localeCompare(a.fecha))
-  for (const { clave } of entradas.slice(MAXIMO_ENTRADAS)) {
+  for (const clave of [...viejas, ...entradas.slice(MAXIMO_ENTRADAS).map((e) => e.clave)]) {
     storage.removeItem(clave)
   }
 }

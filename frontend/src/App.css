@@ -1249,7 +1249,6 @@ h1.brand-wordmark {
 }
 
 .campaign-btn:focus-visible,
-.objective-card:focus-visible,
 .detail-toggle-btn:focus-visible,
 .show-all-crops-btn:focus-visible,
 .reset-whatif-btn:focus-visible {
@@ -1309,94 +1308,6 @@ h1.brand-wordmark {
 
 .ag-select:focus {
   border-color: var(--color-terracotta);
-}
-
-.objective-cards-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  align-items: start;
-  gap: 8px;
-}
-
-.objective-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 56px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  border: none;
-  background-color: rgba(140, 90, 60, 0.18);
-  color: var(--color-text);
-  text-align: center;
-  cursor: pointer;
-  transition: background-color 0.2s ease, transform 0.22s ease, padding 0.22s ease;
-}
-
-.objective-card:hover,
-.objective-card:focus-visible {
-  background-color: rgba(140, 90, 60, 0.28);
-  transform: scale(1.03);
-  padding: 12px;
-}
-
-.objective-card.selected {
-  background-color: var(--color-earth-brown-dark);
-  color: var(--color-bg-card);
-}
-
-.objective-card.selected:hover,
-.objective-card.selected:focus-visible {
-  background-color: var(--color-earth-brown-dark);
-}
-
-.objective-title {
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.25;
-  color: inherit;
-}
-
-.objective-hover-info {
-  font-size: 11.5px;
-  line-height: 1.35;
-  color: inherit;
-  opacity: 0;
-  max-height: 0;
-  margin-top: 0;
-  overflow: hidden;
-  transition: max-height 0.24s ease, opacity 0.2s ease, margin-top 0.2s ease;
-}
-
-.objective-card:hover .objective-hover-info,
-.objective-card:focus-visible .objective-hover-info {
-  opacity: 0.92;
-  max-height: 70px;
-  margin-top: 6px;
-}
-
-.objective-desc {
-  font-size: 12px;
-  line-height: 1.38;
-  color: var(--color-text-secondary);
-}
-
-.objective-mini-split {
-  display: flex;
-  width: 100%;
-  height: 6px;
-  border-radius: 999px;
-  overflow: hidden;
-  margin-top: 2px;
-}
-
-.mini-split-water {
-  background-color: var(--color-water-rain);
-}
-
-.mini-split-soil {
-  background-color: var(--color-heat-soil);
 }
 
 .plan-action-footer {
@@ -1922,6 +1833,86 @@ h1.brand-wordmark {
   background-color: var(--color-earth-brown-soft);
 }
 
+/* SEGÚN QUÉ PRIORICE: ganador de cada enfoque (clima, equilibrio, suelo) */
+.objetivos-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-elevated);
+}
+
+.objetivos-titulo {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.objetivos-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.objetivo-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-card);
+  font-size: 14px;
+}
+
+.objetivo-fila.es-recomendado {
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.objetivo-nombre {
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.objetivo-cultivo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.objetivo-cultivo strong {
+  color: var(--color-text);
+}
+
+.objetivo-fila.es-recomendado .objetivo-cultivo strong {
+  color: var(--color-primary);
+}
+
+.objetivo-rinde {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.objetivos-resumen {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 520px) {
+  .objetivo-fila {
+    grid-template-columns: 1fr;
+  }
+}
 /* CULTIVOS NO DISPONIBLES (lote ocupado por el antecesor o ventana de siembra cerrada) */
 .unavailable-crops {
   display: flex;
@@ -2377,8 +2368,7 @@ h1.brand-wordmark {
 
   .telemetry-grid,
   .what-if-sliders,
-  .controls-row-2col,
-  .objective-cards-grid {
+  .controls-row-2col {
     grid-template-columns: 1fr;
   }
 }

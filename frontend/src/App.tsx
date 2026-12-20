@@ -92,7 +92,6 @@ import type {
   CultivoId,
   FieldCampaign,
   HistorialResponse,
-  ObjetivoProductor,
   PerfilSueloTelemetria,
   SimulacionWhatIf,
   SeguimientoResponse,
@@ -296,8 +295,6 @@ export function App() {
   // Estado agronómico y simulación What-If (campaña y cultivo anterior inician sin selección)
   const [campana, setCampana] = useState<Campana | null>(null)
   const [cultivoAnterior, setCultivoAnterior] = useState<CultivoAnterior | null>(null)
-  const [objetivoProductor, setObjetivoProductor] =
-    useState<ObjetivoProductor>('equilibrio')
   const [whatIf, setWhatIf] = useState<SimulacionWhatIf>({
     override_humedad_radicular_pct: null,
     variacion_lluvia_esperada_pct: 0,
@@ -367,7 +364,7 @@ export function App() {
     }
   }, [selectedCoords, campana, cultivoAnterior])
 
-  // Paso 2: Al presionar "Planificar" (o al ajustar objetivo/What-If ya planificado), consulta la recomendación.
+  // Paso 2: Al presionar "Planificar" (o al ajustar la simulación de escenarios ya planificada), consulta la recomendación.
   // FRONT-36: si el backend falla nunca se muestran datos de ejemplo; se usa el último resultado
   // real guardado de ese lote o un aviso claro con "Reintentar".
   useEffect(() => {
@@ -390,7 +387,6 @@ export function App() {
       lon: selectedCoords.lon,
       campana,
       cultivoAnterior,
-      objetivo: objetivoProductor,
     })
     const guardado = conWhatIf ? null : leerUltimoResultado(clave)
 
@@ -422,7 +418,6 @@ export function App() {
             coordenadas: requestCoords,
             campana,
             cultivo_anterior: cultivoAnterior,
-            objetivo_productor: objetivoProductor,
             simulacion_what_if: whatIf,
           },
           {
@@ -492,7 +487,6 @@ export function App() {
     activeToken,
     campana,
     cultivoAnterior,
-    objetivoProductor,
     whatIf,
     simulationRetryCount,
     reintentoSimulacion,
@@ -720,7 +714,6 @@ export function App() {
       coordenadas: selectedCoords,
       campana: campana ?? defaultField.campanaDefault,
       cultivo_anterior: cultivoAnterior ?? defaultField.cultivoAnteriorDefault,
-      objetivo_productor: objetivoProductor,
       simulacion_what_if: {
         override_humedad_radicular_pct: null,
         variacion_lluvia_esperada_pct: 0,
@@ -730,7 +723,6 @@ export function App() {
     selectedCoords,
     campana,
     cultivoAnterior,
-    objetivoProductor,
     defaultField.campanaDefault,
     defaultField.cultivoAnteriorDefault,
   ])
@@ -1568,13 +1560,11 @@ export function App() {
                   isDrawingField={isDrawingNewField || editingPolygonField !== null}
                   campana={campana}
                   cultivoAnterior={cultivoAnterior}
-                  objetivoProductor={objetivoProductor}
                   canPlan={isRotationReady}
                   isPlanning={isSimulating}
                   isHistoricalReady={isHistoricalReady}
                   onChangeCampana={setCampana}
                   onChangeCultivoAnterior={setCultivoAnterior}
-                  onChangeObjetivo={setObjetivoProductor}
                   onPlan={handlePlan}
                 />
 
@@ -1624,6 +1614,8 @@ export function App() {
                       isWhatIfActive={isWhatIfActive}
                       faseEnso={simulationResult.fase_enso}
                       departamento={simulationResult.departamento_referencia}
+                      analisisObjetivos={simulationResult.analisis_objetivos}
+                      resumenObjetivos={simulationResult.resumen_objetivos}
                     />
 
                     {avisoDatos?.tipo === 'sin_conexion' ? (

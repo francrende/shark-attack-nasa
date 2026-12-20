@@ -161,6 +161,16 @@ export function formatQq(kg: number): string {
   return `${Math.round(kgHaAQq(kg))} qq/ha`
 }
 
+/** Rango año malo–bueno: "28–41 qq/ha". Sin rango, el esperado solo; sin dato, null. */
+export function formatRangoQq(
+  rinde: { esperado: number | null; anio_malo: number | null; anio_bueno: number | null } | null | undefined
+): string | null {
+  if (rinde?.anio_malo != null && rinde.anio_bueno != null) {
+    return `${Math.round(kgHaAQq(rinde.anio_malo))}–${Math.round(kgHaAQq(rinde.anio_bueno))} qq/ha`
+  }
+  return rinde?.esperado != null ? formatQq(rinde.esperado) : null
+}
+
 const NUMERO_AR = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 })
 const ENTERO_AR = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 })
 
