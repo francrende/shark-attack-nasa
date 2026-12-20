@@ -1176,7 +1176,7 @@ class TestAnalisisObjetivos(unittest.TestCase):
             analisis, _datos(ranking, {"soja_primera": 0.20, "girasol": 0.12, "maiz_tardio": 0.30})
         )
         self.assertIn("Con igual peso para clima y suelo, conviene Soja de Primera.", resumen)
-        self.assertIn("Si prioriza resistir el clima, conviene Girasol", resumen)
+        self.assertIn("Si prioriza la seguridad frente a sequía, conviene Girasol", resumen)
         self.assertIn("12 % contra 20 %", resumen)
         self.assertIn("deja 4 meses menos de suelo desnudo", resumen)
         self.assertIn("30 % contra 20 %", resumen)

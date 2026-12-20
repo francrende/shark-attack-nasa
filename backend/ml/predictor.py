@@ -395,7 +395,7 @@ def _pct(prob: float) -> str:
 
 def _frase_resiliencia(cultivo: str, recomendado: str, datos: Mapping[str, Mapping[str, Any]]) -> str:
     alt, rec = datos[cultivo], datos[recomendado]
-    frase = f"Si prioriza resistir el clima, conviene {crop_prose_name(cultivo)}"
+    frase = f"Si prioriza la seguridad frente a sequía, conviene {crop_prose_name(cultivo)}"
     if alt.get("prob_anio_malo") is not None and rec.get("prob_anio_malo") is not None:
         frase += (
             f": tiene menos riesgo de año malo ({_pct(alt['prob_anio_malo'])} contra "
@@ -413,7 +413,7 @@ def _frase_resiliencia(cultivo: str, recomendado: str, datos: Mapping[str, Mappi
 
 def _frase_conservacion(cultivo: str, recomendado: str, datos: Mapping[str, Mapping[str, Any]]) -> str:
     alt, rec = datos[cultivo], datos[recomendado]
-    frase = f"Si prioriza cuidar el suelo, conviene {crop_prose_name(cultivo)}"
+    frase = f"Si prioriza la conservación del suelo, conviene {crop_prose_name(cultivo)}"
     meses_menos = rec["meses_suelo_desnudo"] - alt["meses_suelo_desnudo"]
     if meses_menos > 0:
         frase += f": deja {meses_menos} {'mes' if meses_menos == 1 else 'meses'} menos de suelo desnudo"

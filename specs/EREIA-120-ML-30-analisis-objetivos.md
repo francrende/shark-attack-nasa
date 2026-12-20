@@ -27,7 +27,7 @@ Hoy el productor tiene que elegir un objetivo (resistir el clima, cuidar el suel
   1. `predict_and_recommend` y `run_recommendation` dejan de recibir `objetivo_productor`. Para cada cultivo calculan el puntaje de los 3 enfoques con `compute_hybrid_final_score` (sin tocar pesos ni penalización).
   2. Cada ítem de `ranking_cultivos` suma `puntaje_por_objetivo: {resiliencia_hidroclimatica, equilibrio, conservacion_suelo}`. `score_final` sigue siendo el de equilibrio y el orden del ranking no cambia.
   3. Bloque nuevo `analisis_objetivos`: una entrada por enfoque, en el orden resiliencia, equilibrio, conservación. Cada entrada lleva `objetivo`, `cultivo` (el mejor sembrable con esos pesos, con el mismo desempate que el ranking: puntaje, después clima, después suelo), `score_final`, `riesgo`, `rinde_kg_ha` (el del cultivo, `None` si no tiene) y `es_recomendado` (si coincide con el cultivo de `recomendacion_principal`).
-  4. `resumen_objetivos`: una o dos oraciones en lenguaje de productor. Si los 3 enfoques eligen el mismo cultivo, se dice ("Gana en los tres enfoques: es la opción más firme"). Si difieren, se dice qué se gana y qué se resigna (por ejemplo: "Si prioriza cuidar el suelo, conviene maíz tardío: deja 3 meses menos de suelo desnudo, con un riesgo de año malo algo mayor"). Se arma con datos que ya existen (sub-puntajes, meses de suelo desnudo, probabilidad de año malo); sin siglas.
+  4. `resumen_objetivos`: una o dos oraciones en lenguaje de productor. Si los 3 enfoques eligen el mismo cultivo, se dice ("Gana en los tres enfoques: es la opción más firme"). Si difieren, se dice qué se gana y qué se resigna (por ejemplo: "Si prioriza la conservación del suelo, conviene maíz tardío: deja 3 meses menos de suelo desnudo, con un riesgo de año malo algo mayor"). Se arma con datos que ya existen (sub-puntajes, meses de suelo desnudo, probabilidad de año malo); sin siglas.
   5. `recomendacion_principal`, la explicación y `comparacion_estrategias` usan equilibrio. Las explicaciones ya no hablan de "el objetivo elegido".
   6. Si ningún cultivo es sembrable, `analisis_objetivos` igual se arma con el mejor de cada enfoque y `es_recomendado` sigue la misma regla que hoy sigue el recomendado.
 - **Dataset y versión:** sin reentrenamiento; bundle actual `ml10-magyp` 2.2.0.
@@ -49,7 +49,7 @@ Hoy el productor tiene que elegir un objetivo (resistir el clima, cuidar el suel
 - Archivos: `src/types/api.ts`, `src/components/SimulationControls.tsx`, `src/components/RecommendationPanel.tsx`, `src/App.tsx`, `src/services/apiClient.ts`, `src/services/ultimoResultado.ts`, `src/data/demoFields.ts`.
 - Cambios:
   1. Se saca el selector de objetivo y su estado en `App.tsx`. Ya no se manda `objetivo_productor`.
-  2. `RecommendationPanel` suma una tarjeta "Según qué priorice": 3 filas (resistir el clima, equilibrio, cuidar el suelo), cada una con el cultivo, el riesgo y el rango de rinde, marcando la que coincide con la recomendación, y debajo `resumen_objetivos`. Si los 3 coinciden, una sola línea en lugar de la tabla.
+  2. `RecommendationPanel` suma una tarjeta "Según qué priorice": 3 filas con los nombres de `OBJETIVOS_PRODUCTOR_META` (Seguridad frente a sequía, Equilibrio, Conservación del suelo), cada una con el cultivo, el riesgo y el rango de rinde, marcando la que coincide con la recomendación, y debajo `resumen_objetivos`. Si los 3 coinciden, una sola línea en lugar de la tabla.
   3. Los textos que decían "según el objetivo elegido" pasan a decir "con igual peso para clima y suelo" o equivalente.
   4. El simulador sin conexión de `apiClient.ts` arma `analisis_objetivos`, `resumen_objetivos` y `puntaje_por_objetivo` con las mismas reglas, para que el modo demo muestre lo mismo.
   5. La clave de `ultimoResultado.ts` deja de incluir el objetivo; los resultados guardados con la clave vieja se ignoran.
@@ -72,7 +72,7 @@ cd backend && python -m pytest -q
 cd frontend && npm run build && npm run lint
 ```
 
-Probalo a mano con `uvicorn main:app --reload` y `npm run dev`: planificá un lote de verano y otro de invierno, y revisá la tarjeta en un caso donde los enfoques coincidan y en otro donde no (un lote con pendiente o con poco carbono suele hacer ganar a otro cultivo en "cuidar el suelo"). En Swagger (`/docs`), `objetivo_productor` tiene que figurar como obsoleto.
+Probalo a mano con `uvicorn main:app --reload` y `npm run dev`: planificá un lote de verano y otro de invierno, y revisá la tarjeta en un caso donde los enfoques coincidan y en otro donde no (un lote con pendiente o con poco carbono suele hacer ganar a otro cultivo en "Conservación del suelo"). En Swagger (`/docs`), `objetivo_productor` tiene que figurar como obsoleto.
 
 ## Fuera de alcance
 
