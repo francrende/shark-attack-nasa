@@ -9,8 +9,9 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react'
-import { CULTIVOS_CATALOGO } from '../data/demoFields'
+import { CULTIVOS_CATALOGO, OBJETIVOS_PRODUCTOR_META } from '../data/demoFields'
 import type {
+  AnalisisObjetivo,
   CultivoId,
   DepartamentoReferencia,
   FaseEnso,
@@ -19,7 +20,7 @@ import type {
   RiesgoNivel,
 } from '../types/api'
 import { humanizeAgronomicWarnings } from '../utils/formatters'
-import { formatQq } from '../utils/formatters'
+import { formatQq, formatRangoQq } from '../utils/formatters'
 import {
   textoAporteSuelo,
   textoDesvioNormal,
@@ -38,6 +39,9 @@ interface RecommendationPanelProps {
   faseEnso?: FaseEnso | null
   /** ML-17: departamento cuyo rinde normal es la referencia. */
   departamento?: DepartamentoReferencia | null
+  /** Ganador de cada enfoque (resistir el clima, equilibrio, cuidar el suelo). */
+  analisisObjetivos?: readonly AnalisisObjetivo[]
+  resumenObjetivos?: string
 }
 
 function getCultivoDisplayName(idOrRaw: string): string {
@@ -104,7 +108,13 @@ function DetalleTecnico({
     ['Rinde esperado', kg(r?.esperado)],
     ['Rinde en un año malo / bueno', `${kg(r?.anio_malo)} / ${kg(r?.anio_bueno)}`],
     ['Rinde normal del departamento', kg(r?.normal)],
-    ['Puntaje combinado (objetivo elegido)', `${Math.round(item.score_final)}`],
+    ['Puntaje general (clima y suelo con igual peso)', `${Math.round(item.score_final)}`],
+    [
+      'Puntaje priorizando clima / suelo',
+      item.puntaje_por_objetivo
+        ? `${Math.round(item.puntaje_por_objetivo.resiliencia_hidroclimatica)} / ${Math.round(item.puntaje_por_objetivo.conservacion_suelo)}`
+        : '—',
+    ],
     [
       'Puntaje agua y clima / suelo',
       `${item.sub_scores ? Math.round(item.sub_scores.hidroclimatico) : '—'} / ${item.sub_scores ? Math.round(item.sub_scores.suelo) : '—'}`,
@@ -139,6 +149,60 @@ function DetalleTecnico({
   )
 }
 
+/**
+ * Qué cultivo conviene según qué se priorice. Si los tres enfoques coinciden, alcanza con una línea.
+ * La fila del enfoque de equilibrio es la recomendación principal.
+ */
+function SegunPrioridad({
+  analisis,
+  resumen,
+}: {
+  analisis: readonly AnalisisObjetivo[]
+  resumen?: string
+}) {
+  const coinciden = new Set(analisis.map((a) => a.cultivo)).size === 1
+  return (
+    <div className="objetivos-box">
+      <h3 className="objetivos-titulo">Según qué priorice</h3>
+      {!coinciden && (
+        <ul className="objetivos-lista">
+          {analisis.map((a) => {
+            const meta = OBJETIVOS_PRODUCTOR_META[a.objetivo]
+            const riesgo = getRiskLabelAndClass(a.riesgo)
+            const rango = formatRangoQq(a.rinde_kg_ha)
+            return (
+              <li
+                key={a.objetivo}
+                className={`objetivo-fila ${a.es_recomendado ? 'es-recomendado' : ''}`}
+                title={meta.subtitulo}
+              >
+                <span className="objetivo-nombre">{meta.titulo}</span>
+                <span className="objetivo-cultivo">
+                  <strong>{getCultivoDisplayName(a.cultivo)}</strong>
+                  {(rango || a.es_recomendado) && (
+                    <span className="objetivo-rinde">
+                      {[rango, a.es_recomendado ? 'Recomendado' : null].filter(Boolean).join(' · ')}
+                    </span>
+                  )}
+                </span>
+                <span className={riesgo.className}>
+                  {a.riesgo === 'critico' ? (
+                    <ShieldAlert size={12} aria-hidden="true" />
+                  ) : a.riesgo === 'alto' ? (
+                    <AlertTriangle size={12} aria-hidden="true" />
+                  ) : null}
+                  <span>{riesgo.label}</span>
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {resumen && <p className="objetivos-resumen">{resumen}</p>}
+    </div>
+  )
+}
+
 export function RecommendationPanel({
   recomendacion,
   ranking,
@@ -148,6 +212,8 @@ export function RecommendationPanel({
   onRetry,
   faseEnso,
   departamento,
+  analisisObjetivos = [],
+  resumenObjetivos,
 }: RecommendationPanelProps) {
   const [expandedCropId, setExpandedCropId] = useState<string | null>(null)
   const [moreOpenCropId, setMoreOpenCropId] = useState<string | null>(null)
@@ -308,7 +374,7 @@ export function RecommendationPanel({
 
                   <div
                     className="ranking-bar-track"
-                    title="Posición relativa según el objetivo elegido (agua y clima + aporte al suelo)"
+                    title="Posición relativa con igual peso para agua y clima y aporte al suelo"
                   >
                     <div
                       className={`ranking-bar-fill ${isTop ? 'winner-bar' : 'standard-bar'}`}
@@ -479,6 +545,10 @@ export function RecommendationPanel({
           </div>
         )}
       </div>
+
+      {analisisObjetivos.length > 0 && (
+        <SegunPrioridad analisis={analisisObjetivos} resumen={resumenObjetivos} />
+      )}
     </section>
   )
 }

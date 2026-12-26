@@ -26,7 +26,6 @@ def main(lat: float, lon: float, cultivo_anterior: str) -> None:
         coordenadas={"lat": lat, "lon": lon},
         campana=campana_vigente(hoy),
         cultivo_anterior=cultivo_anterior,
-        objetivo_productor="equilibrio",
     )
     for intento in ("primera consulta", "segunda consulta (caché)"):
         t0 = time.perf_counter()

@@ -55,7 +55,11 @@ export interface SimulateRequest {
   coordenadas: Coordenadas
   campana: Campana
   cultivo_anterior: CultivoAnterior
-  objetivo_productor: ObjetivoProductor
+  /**
+   * Obsoleto y sin efecto: la respuesta trae los tres enfoques en `analisis_objetivos`. El backend lo
+   * sigue aceptando; el front ya no lo manda.
+   */
+  objetivo_productor?: ObjetivoProductor | null
   simulacion_what_if?: SimulacionWhatIf
   /**
    * Campo guardado del usuario (BACK-24; requiere token): suelo y topografía del servicio único de
@@ -603,9 +607,29 @@ export interface RecomendacionPrincipal {
   explicacion: string
 }
 
-export interface RankingCultivoItem extends CamposDistribucionPredictiva {
+/** Puntaje final del cultivo con los pesos (clima, suelo) de cada enfoque. */
+export interface PuntajePorObjetivo {
+  resiliencia_hidroclimatica: number
+  equilibrio: number
+  conservacion_suelo: number
+}
+
+/** Mejor cultivo sembrable de un enfoque. ML-28 va a sumar el enfoque `mayor_margen`. */
+export interface AnalisisObjetivo {
+  objetivo: ObjetivoProductor
   cultivo: CultivoId | string
   score_final: number
+  riesgo: RiesgoNivel
+  rinde_kg_ha?: RindeKgHa | null
+  /** Si coincide con el cultivo de `recomendacion_principal`. */
+  es_recomendado: boolean
+}
+
+export interface RankingCultivoItem extends CamposDistribucionPredictiva {
+  cultivo: CultivoId | string
+  /** Puntaje con igual peso para clima y suelo (enfoque de equilibrio). */
+  score_final: number
+  puntaje_por_objetivo?: PuntajePorObjetivo | null
   riesgo: RiesgoNivel
   sub_scores?: SubScores
   /** La ventana de siembra de este cultivo ya terminó (ML-7). */
@@ -622,6 +646,10 @@ export interface SimulateResponse {
   telemetria_nasa: TelemetriaNasa
   perfil_suelo: PerfilSuelo
   recomendacion_principal: RecomendacionPrincipal
+  /** Ganador de cada enfoque (resistir el clima, equilibrio, cuidar el suelo). Opcional: resultados guardados viejos no lo traen. */
+  analisis_objetivos?: AnalisisObjetivo[]
+  /** Qué se gana y qué se resigna con cada enfoque, en lenguaje de productor. */
+  resumen_objetivos?: string
   ranking_cultivos: RankingCultivoItem[]
   advertencias?: string[]
   /** ML-17: departamento MAGyP de referencia; null fuera de cobertura. */

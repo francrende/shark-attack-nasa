@@ -4,15 +4,19 @@ import {
   OBJETIVOS_PRODUCTOR_META,
 } from '../data/demoFields'
 import type {
+  AnalisisObjetivo,
   Campana,
   Coordenadas,
   CultivoAnterior,
   CultivoId,
   HistorialResponse,
+  ObjetivoProductor,
+  PuntajePorObjetivo,
   RankingCultivoItem,
   RiesgoNivel,
   SimulateRequest,
   SimulateResponse,
+  SubScores,
   TelemetryResponse,
 } from '../types/api'
 
@@ -365,11 +369,98 @@ function resolveTelemetryAndSoilForCoords(lat: number, lon: number) {
   }
 }
 
+// Espejo de backend/ml/predictor.py: los tres enfoques se calculan a la vez y la recomendación es
+// la de equilibrio. Mismos pesos y misma penalización cuando un pilar queda por debajo de 35.
+const OBJETIVOS_ANALIZADOS: ObjetivoProductor[] = [
+  'resiliencia_hidroclimatica',
+  'equilibrio',
+  'conservacion_suelo',
+]
+const OBJETIVO_RECOMENDACION: ObjetivoProductor = 'equilibrio'
+const PILAR_LIMITANTE = 35
+const PENDIENTE_PENALIZACION = 0.165
+const PENALIZACION_MAXIMA = 5
+
+function puntajeConPesos(hidro: number, suelo: number, objetivo: ObjetivoProductor): number {
+  const { pesoClima, pesoSuelo } = OBJETIVOS_PRODUCTOR_META[objetivo]
+  const minimo = Math.min(hidro, suelo)
+  const penalizacion =
+    minimo < PILAR_LIMITANTE
+      ? Math.min(PENALIZACION_MAXIMA, (PILAR_LIMITANTE - minimo) * PENDIENTE_PENALIZACION)
+      : 0
+  const puntaje = Math.max(0, Math.min(100, pesoClima * hidro + pesoSuelo * suelo - penalizacion))
+  return Math.round(puntaje * 10) / 10
+}
+
+function puntajesPorObjetivo(hidro: number, suelo: number): PuntajePorObjetivo {
+  return {
+    resiliencia_hidroclimatica: puntajeConPesos(hidro, suelo, 'resiliencia_hidroclimatica'),
+    equilibrio: puntajeConPesos(hidro, suelo, 'equilibrio'),
+    conservacion_suelo: puntajeConPesos(hidro, suelo, 'conservacion_suelo'),
+  }
+}
+
+type CultivoEvaluado = RankingCultivoItem & {
+  sub_scores: SubScores
+  puntaje_por_objetivo: PuntajePorObjetivo
+}
+
+function analisisPorObjetivo(evaluados: CultivoEvaluado[], recomendado: string): AnalisisObjetivo[] {
+  return OBJETIVOS_ANALIZADOS.map((objetivo) => {
+    // Mismo desempate que el backend: puntaje, después clima, después suelo.
+    const mejor = evaluados.reduce((a, b) => {
+      const clave = (c: CultivoEvaluado) => [
+        c.puntaje_por_objetivo[objetivo],
+        c.sub_scores.hidroclimatico,
+        c.sub_scores.suelo,
+      ]
+      const [ka, kb] = [clave(a), clave(b)]
+      const i = ka.findIndex((v, j) => v !== kb[j])
+      return i !== -1 && kb[i] > ka[i] ? b : a
+    })
+    return {
+      objetivo,
+      cultivo: mejor.cultivo,
+      score_final: mejor.puntaje_por_objetivo[objetivo],
+      riesgo: mejor.riesgo,
+      rinde_kg_ha: null,
+      es_recomendado: mejor.cultivo === recomendado,
+    }
+  })
+}
+
+function resumenObjetivos(analisis: AnalisisObjetivo[], evaluados: CultivoEvaluado[]): string {
+  const nombre = (c: string) => CULTIVOS_CATALOGO[c as CultivoId]?.nombre ?? c
+  const porObjetivo = Object.fromEntries(analisis.map((a) => [a.objetivo, a.cultivo]))
+  const porCultivo = Object.fromEntries(evaluados.map((e) => [e.cultivo, e.sub_scores]))
+  const recomendado = porObjetivo[OBJETIVO_RECOMENDACION]
+  if (new Set(Object.values(porObjetivo)).size === 1) {
+    return `${nombre(recomendado)} conviene en los tres enfoques: la elección no cambia si prioriza el clima, el suelo o los dos por igual.`
+  }
+  const oraciones = [`Con igual peso para clima y suelo, conviene ${nombre(recomendado)}.`]
+  const rec = porCultivo[recomendado]
+  const resiliencia = porObjetivo.resiliencia_hidroclimatica
+  if (resiliencia !== recomendado) {
+    const menosSuelo = porCultivo[resiliencia].suelo < rec.suelo ? ', pero aporta menos al suelo' : ''
+    oraciones.push(
+      `Si prioriza la seguridad frente a sequía, conviene ${nombre(resiliencia)}: responde mejor al agua y al clima esperados${menosSuelo}.`
+    )
+  }
+  const conservacion = porObjetivo.conservacion_suelo
+  if (conservacion !== recomendado) {
+    const peorClima =
+      porCultivo[conservacion].hidroclimatico < rec.hidroclimatico
+        ? ', aunque responde peor al agua y al clima esperados'
+        : ''
+    oraciones.push(`Si prioriza la conservación del suelo, conviene ${nombre(conservacion)}: aporta más al suelo${peorClima}.`)
+  }
+  return oraciones.join(' ')
+}
+
 export function generateSimulatedResponse(
   request: SimulateRequest
 ): SimulateResponse {
-  const { coordenadas, campana, cultivo_anterior, objetivo_productor, simulacion_what_if } =
-    request
+  const { coordenadas, campana, cultivo_anterior, simulacion_what_if } = request
 
   const base = resolveTelemetryAndSoilForCoords(coordenadas.lat, coordenadas.lon)
 
@@ -399,13 +490,9 @@ export function generateSimulatedResponse(
         ? 'suelo_enriquecido_en_nitrogeno'
         : 'buena_cobertura_graminea'
 
-  const { pesoClima, pesoSuelo } = OBJETIVOS_PRODUCTOR_META[objetivo_productor]
-
   const candidatos = CANDIDATOS_POR_CAMPANA[campana]
 
-  const evaluados: (RankingCultivoItem & {
-    sub_scores: { hidroclimatico: number; suelo: number }
-  })[] = candidatos.map((cultivo) => {
+  const evaluados: CultivoEvaluado[] = candidatos.map((cultivo) => {
     const hidro = computeHydroclimaticScore(
       cultivo,
       gwetrootEfectivo,
@@ -418,8 +505,8 @@ export function generateSimulatedResponse(
       cultivo,
       base.suelo.carbono_organico_g_kg
     )
-    const scoreFinal =
-      Math.round((pesoClima * hidro + pesoSuelo * suelo) * 10) / 10
+    const puntajes = puntajesPorObjetivo(hidro, suelo)
+    const scoreFinal = puntajes[OBJETIVO_RECOMENDACION]
 
     const riesgo = classifyRisk(
       scoreFinal,
@@ -431,6 +518,7 @@ export function generateSimulatedResponse(
     return {
       cultivo,
       score_final: scoreFinal,
+      puntaje_por_objetivo: puntajes,
       riesgo,
       sub_scores: {
         hidroclimatico: hidro,
@@ -439,7 +527,13 @@ export function generateSimulatedResponse(
     }
   })
 
-  evaluados.sort((a, b) => b.score_final - a.score_final)
+  evaluados.sort(
+    (a, b) =>
+      b.score_final - a.score_final ||
+      b.sub_scores.hidroclimatico - a.sub_scores.hidroclimatico ||
+      b.sub_scores.suelo - a.sub_scores.suelo
+  )
+  const analisisObjetivos = analisisPorObjetivo(evaluados, evaluados[0].cultivo)
 
   const ganador = evaluados[0]
   const segundo = evaluados[1] ?? evaluados[0]
@@ -499,6 +593,8 @@ export function generateSimulatedResponse(
       factores_clave_ml: factoresClave,
       explicacion,
     },
+    analisis_objetivos: analisisObjetivos,
+    resumen_objetivos: resumenObjetivos(analisisObjetivos, evaluados),
     // Modo demostración: sin probabilidades ni qq/ha (no se inventan), marcado como ejemplo.
     ranking_cultivos: evaluados,
     departamento_referencia: null,

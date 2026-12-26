@@ -4,18 +4,13 @@ import {
   MapPin,
   Play,
   RotateCcw,
-  Sparkles,
   Sun,
   Snowflake,
 } from 'lucide-react'
-import {
-  CULTIVOS_CATALOGO,
-  OBJETIVOS_PRODUCTOR_META,
-} from '../data/demoFields'
+import { CULTIVOS_CATALOGO } from '../data/demoFields'
 import type {
   Campana,
   CultivoAnterior,
-  ObjetivoProductor,
   SimulacionWhatIf,
 } from '../types/api'
 import { campanaVigente, proximaHabilitacion } from '../utils/campana'
@@ -25,13 +20,11 @@ interface CampaignConfigProps {
   isDrawingField?: boolean
   campana: Campana | null
   cultivoAnterior: CultivoAnterior | null
-  objetivoProductor: ObjetivoProductor
   canPlan: boolean
   isPlanning: boolean
   isHistoricalReady: boolean
   onChangeCampana: (campana: Campana) => void
   onChangeCultivoAnterior: (cultivo: CultivoAnterior) => void
-  onChangeObjetivo: (objetivo: ObjetivoProductor) => void
   onPlan: () => void
 }
 
@@ -48,28 +41,21 @@ const CAMPANAS = [
   { id: 'verano', label: 'Verano', titulo: 'Campaña gruesa', Icono: Sun, className: 'summer-btn' },
   { id: 'invierno', label: 'Invierno', titulo: 'Campaña fina', Icono: Snowflake, className: 'winter-btn' },
 ] as const
-const OBJETIVOS_KEYS: ObjetivoProductor[] = [
-  'resiliencia_hidroclimatica',
-  'equilibrio',
-  'conservacion_suelo',
-]
-
 /**
  * TARJETA 1 PRINCIPAL EN PLANIFICACIÓN DE CAMPAÑA:
- * Selección de Tipo de campaña, Cultivo antecesor y Prioridad de manejo
+ * Selección de Tipo de campaña y Cultivo antecesor. La prioridad de manejo ya no se elige: la
+ * recomendación analiza los tres enfoques.
  */
 export function CampaignConfigPanel({
   fieldName = null,
   isDrawingField = false,
   campana,
   cultivoAnterior,
-  objetivoProductor,
   canPlan,
   isPlanning,
   isHistoricalReady,
   onChangeCampana,
   onChangeCultivoAnterior,
-  onChangeObjetivo,
   onPlan,
 }: CampaignConfigProps) {
   const vigente = campanaVigente()
@@ -186,38 +172,7 @@ export function CampaignConfigPanel({
         </div>
       </div>
 
-      {/* 3. Objetivo */}
-      <div className="control-group">
-        <label className="control-label">
-          <Sparkles size={14} />
-          <span>Objetivo</span>
-        </label>
-        <div
-          className="objective-cards-grid"
-          role="radiogroup"
-          aria-label="Objetivo de la campaña"
-        >
-          {OBJETIVOS_KEYS.map((key) => {
-            const meta = OBJETIVOS_PRODUCTOR_META[key]
-            const isSelected = objetivoProductor === key
-            return (
-              <button
-                key={key}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                className={`objective-card ${isSelected ? 'selected' : ''}`}
-                onClick={() => onChangeObjetivo(key)}
-              >
-                <span className="objective-title">{meta.titulo}</span>
-                <span className="objective-hover-info">{meta.subtitulo}</span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* 4. Acción principal: Planificar */}
+      {/* 3. Acción principal: Planificar */}
       <div className="plan-action-footer">
         <span className="plan-status-hint">
           {!canPlan

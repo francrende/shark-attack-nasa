@@ -22,7 +22,8 @@ Pasar de "este cultivo tiene 72 puntos" a "le conviene X por estas razones medib
 - Archivos: módulo nuevo `backend/ml/planificador.py`, `backend/ml/predictor.py`, `backend/services/rotation_matrix.py`.
 - Cambios:
   1. **Estado del lote** por campaña: agua en el perfil (S2), balance de N y P (BACK-34), carbono y rastrojo (ML-26), riesgo de erosión (RUSLE), presión de enfermedades y malezas (años seguidos de la misma familia) e historia de rotación (ML-27).
-  2. **Planificador:** estado → M2 (rinde y riesgo del cultivo 1) → S1/S2/S3 (cómo queda el lote) → cultivo 2 con ese estado → … → resultado a 3 años. Elección multiobjetivo (margen, riesgo, carbono, erosión, N a reponer) con los pesos de `objetivo_productor`. Reemplaza a `compare_rotation_strategies`.
+  2. **Planificador:** estado → M2 (rinde y riesgo del cultivo 1) → S1/S2/S3 (cómo queda el lote) → cultivo 2 con ese estado → … → resultado a 3 años. Elección multiobjetivo (margen, riesgo, carbono, erosión, N a reponer) evaluada con los pesos de cada enfoque, que se calculan todos a la vez (ML-30, EREIA-120: el usuario ya no elige un objetivo). Reemplaza a `compare_rotation_strategies`.
+  5. **Enfoque de mayor ganancia:** se suma como cuarta entrada de `analisis_objetivos` (`objetivo = "mayor_margen"`), elegida por margen bruto esperado (rango, no un número único).
   3. Una sola predicción en batch; se podan las ramas (los 3 mejores cultivos por campaña).
   4. Explicación desde cantidades + las variables que más pesaron (SHAP), traducidas a lenguaje de productor.
 - **Dataset y versión:** los de las tareas de las que depende.
@@ -33,6 +34,7 @@ Pasar de "este cultivo tiene 72 puntos" a "le conviene X por estas razones medib
 
 - Archivos: provider de precios (MATBA-ROFEX, Bolsa de Comercio de Rosario), `backend/schemas.py`, `backend/services/simulation_service.py`.
 - Cambios: precios precalculados (jobs de BACK-35) para un pilar de margen bruto; contrato nuevo de secuencias a 3 años.
+- **Datos propios del lote para el margen:** si el campo tiene rindes de campañas anteriores (`public.campaigns.rinde_kg_ha`, cargados a mano o con el importador de planillas) o gastos cargados (`public.gastos`, por categoría, por hectárea o por lote, en pesos o dólares), el margen usa el rinde y los costos del lote. Sin datos propios, usa el rinde del departamento y costos de referencia. La respuesta dice qué parte salió de datos propios y qué parte de referencias, y qué gastos faltan (por ejemplo, arrendamiento sin cargar). La conversión entre pesos y dólares usa una cotización publicada y fechada.
 
 ### FRONT
 
