@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from typing import Any, Iterable, Mapping
 
 from ml.nutrientes import calcular_balance
+from services.periodo_lluvia import lluvia_por_dia
 
 Fila = Mapping[str, Any]
 
@@ -38,26 +39,25 @@ def resumir_lluvias(lluvias: Iterable[Fila], hoy: date, inicio_campana: date | N
     """Lluvia de los últimos 30 días, de la campaña en curso y por mes (últimos 12 meses).
 
     Sin registros en un período devuelve ``None`` y no 0: no es lo mismo no medir que no llover.
+    Los totales por semana o por mes se reparten entre sus días para ubicarlos en cada período.
     """
     lluvias = _ordenar_desc(lluvias)
     desde_reciente = hoy - timedelta(days=DIAS_LLUVIA_RECIENTE)
-    recientes = [float(l["mm"]) for l in lluvias if _fecha(l["fecha"]) > desde_reciente]
-    de_campana = (
-        [float(l["mm"]) for l in lluvias if _fecha(l["fecha"]) >= inicio_campana] if inicio_campana else []
-    )
+    por_dia = lluvia_por_dia(lluvias, hoy)
+    recientes = [mm for dia, mm in por_dia.items() if dia > desde_reciente]
+    de_campana = [mm for dia, mm in por_dia.items() if dia >= inicio_campana] if inicio_campana else []
     # Los 12 meses que terminan en el mes actual (incluido).
     anio, mes = divmod(hoy.year * 12 + hoy.month - 1 - (MESES_LLUVIA - 1), 12)
     primer_mes = date(anio, mes + 1, 1)
     por_mes: dict[str, float] = defaultdict(float)
-    for l in lluvias:
-        f = _fecha(l["fecha"])
-        if f >= primer_mes:
-            por_mes[f.strftime("%Y-%m")] += float(l["mm"])
+    for dia, mm in por_dia.items():
+        if dia >= primer_mes:
+            por_mes[dia.strftime("%Y-%m")] += mm
     return {
         "mm_ultimos_30_dias": round(sum(recientes), 1) if recientes else None,
         "mm_campana_en_curso": round(sum(de_campana), 1) if de_campana else None,
         "por_mes": [{"mes": mes, "mm": round(mm, 1)} for mes, mm in sorted(por_mes.items())],
-        "fecha_ultimo_registro": _fecha(lluvias[0]["fecha"]) if lluvias else None,
+        "fecha_ultimo_registro": max(por_dia) if por_dia else None,
         "ultimas": lluvias[:ULTIMOS],
     }
 
@@ -106,31 +106,43 @@ def resumir_gastos(gastos: Iterable[Fila], hectareas: float | None) -> tuple[dic
     return {"totales": totales, "ultimos": gastos[:ULTIMOS]}, advertencias
 
 
+def items_de_carga(
+    lote: Fila,
+    campanas: list[Fila],
+    cantidades: Mapping[str, int],
+) -> list[dict[str, Any]]:
+    """Los datos que conviene tener cargados y si ya están, en lenguaje de productor."""
+    cosechadas = [c for c in campanas if c.get("fecha_fin")]
+    sin_rinde = sum(1 for c in cosechadas if c.get("rinde_kg_ha") is None)
+    items = [
+        ("superficie", "Superficie del lote", bool(lote.get("hectareas")),
+         "Falta la superficie del lote en hectáreas."),
+        ("analisis_suelo", "Análisis de suelo", bool(cantidades.get("analisis_suelo")),
+         "No hay análisis de suelo cargados: el suelo que se muestra es una estimación regional."),
+        ("campanas", "Campañas", bool(campanas), "No hay campañas cargadas."),
+        ("labores", "Labores", bool(cantidades.get("labores")),
+         "No hay labores cargadas (siembra, fertilización, pulverizaciones)."),
+        ("lluvias", "Lluvias", bool(cantidades.get("lluvias")), "No hay lluvias registradas."),
+        ("gastos", "Gastos", bool(cantidades.get("gastos")), "No hay gastos cargados."),
+    ]
+    if cosechadas:  # sin cosechas todavía no hay rinde que pedir
+        items.insert(3, (
+            "rindes", "Rindes de las cosechas", sin_rinde == 0,
+            f"{sin_rinde} campaña(s) cosechada(s) sin rinde: cárguelo para calcular el balance de nutrientes.",
+        ))
+    return [
+        {"codigo": codigo, "titulo": titulo, "completo": completo, "detalle": None if completo else detalle}
+        for codigo, titulo, completo, detalle in items
+    ]
+
+
 def datos_faltantes(
     lote: Fila,
     campanas: list[Fila],
     cantidades: Mapping[str, int],
 ) -> list[str]:
-    """Qué conviene cargar, en lenguaje de productor."""
-    faltan = []
-    if not lote.get("hectareas"):
-        faltan.append("Falta la superficie del lote en hectáreas.")
-    if not cantidades.get("analisis_suelo"):
-        faltan.append("No hay análisis de suelo cargados: el suelo que se muestra es una estimación regional.")
-    if not campanas:
-        faltan.append("No hay campañas cargadas.")
-    sin_rinde = sum(1 for c in campanas if c.get("fecha_fin") and c.get("rinde_kg_ha") is None)
-    if sin_rinde:
-        faltan.append(
-            f"{sin_rinde} campaña(s) cosechada(s) sin rinde: cárguelo para calcular el balance de nutrientes."
-        )
-    if not cantidades.get("labores"):
-        faltan.append("No hay labores cargadas (siembra, fertilización, pulverizaciones).")
-    if not cantidades.get("lluvias"):
-        faltan.append("No hay lluvias registradas.")
-    if not cantidades.get("gastos"):
-        faltan.append("No hay gastos cargados.")
-    return faltan
+    """Qué conviene cargar: las frases de los ítems pendientes."""
+    return [i["detalle"] for i in items_de_carga(lote, campanas, cantidades) if not i["completo"]]
 
 
 def armar_ficha(
@@ -174,5 +186,6 @@ def armar_ficha(
         },
         "cantidades": cantidades,
         "datos_faltantes": datos_faltantes(lote, campanas, cantidades),
+        "carga": items_de_carga(lote, campanas, cantidades),
         "advertencias": advertencias,
     }

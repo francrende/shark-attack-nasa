@@ -1,31 +1,33 @@
 import { useState } from 'react'
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Info,
-  Lock,
-  RefreshCw,
-  ShieldAlert,
-} from 'lucide-react'
-import { CULTIVOS_CATALOGO } from '../data/demoFields'
+import { ChevronDown, CircleCheck } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { CULTIVOS_CATALOGO, OBJETIVOS_PRODUCTOR_META } from '../data/demoFields'
 import type {
+  AnalisisObjetivo,
   CultivoId,
   DepartamentoReferencia,
   FaseEnso,
   RankingCultivoItem,
   RecomendacionPrincipal,
-  RiesgoNivel,
 } from '../types/api'
-import { humanizeAgronomicWarnings } from '../utils/formatters'
-import { formatQq } from '../utils/formatters'
+import { formatQq, formatRangoQq, humanizeAgronomicWarnings } from '../utils/formatters'
 import {
   textoAporteSuelo,
   textoDesvioNormal,
   textoRiesgoAnioMalo,
 } from '../utils/lenguajeProductor'
+import { Aviso } from './Aviso'
+import { BotonDetalle } from './BotonDetalle'
+import { Desplegable } from './Desplegable'
+import { Medidor } from './Medidor'
+import { RiesgoBadge } from './RiesgoBadge'
 import { RiesgoRindeResumen } from './RiesgoRindeResumen'
+import { Seccion } from './Seccion'
+
+/** Cuántos cultivos se muestran antes de pedir ver todos. */
+const CULTIVOS_A_LA_VISTA = 3
 
 interface RecommendationPanelProps {
   recomendacion: RecomendacionPrincipal | null
@@ -38,6 +40,9 @@ interface RecommendationPanelProps {
   faseEnso?: FaseEnso | null
   /** ML-17: departamento cuyo rinde normal es la referencia. */
   departamento?: DepartamentoReferencia | null
+  /** Ganador de cada enfoque (resistir el clima, equilibrio, cuidar el suelo). */
+  analisisObjetivos?: readonly AnalisisObjetivo[]
+  resumenObjetivos?: string
 }
 
 function getCultivoDisplayName(idOrRaw: string): string {
@@ -49,22 +54,6 @@ function getCultivoDisplayName(idOrRaw: string): string {
 
 function esCobertura(cultivo: string): boolean {
   return cultivo.endsWith('_cobertura')
-}
-
-function getRiskLabelAndClass(riesgo: RiesgoNivel): {
-  label: string
-  className: string
-} {
-  switch (riesgo) {
-    case 'bajo':
-      return { label: 'Riesgo bajo', className: 'risk-badge low' }
-    case 'medio':
-      return { label: 'Riesgo medio', className: 'risk-badge medium' }
-    case 'alto':
-      return { label: 'Riesgo alto', className: 'risk-badge high' }
-    case 'critico':
-      return { label: 'Riesgo muy alto', className: 'risk-badge critical' }
-  }
 }
 
 /** Fila compacta: "34 qq/ha · 3 de cada 10 con rinde bajo" (o lo que haya disponible). */
@@ -104,7 +93,13 @@ function DetalleTecnico({
     ['Rinde esperado', kg(r?.esperado)],
     ['Rinde en un año malo / bueno', `${kg(r?.anio_malo)} / ${kg(r?.anio_bueno)}`],
     ['Rinde normal del departamento', kg(r?.normal)],
-    ['Puntaje combinado (objetivo elegido)', `${Math.round(item.score_final)}`],
+    ['Puntaje general (clima y suelo con igual peso)', `${Math.round(item.score_final)}`],
+    [
+      'Puntaje priorizando clima / suelo',
+      item.puntaje_por_objetivo
+        ? `${Math.round(item.puntaje_por_objetivo.resiliencia_hidroclimatica)} / ${Math.round(item.puntaje_por_objetivo.conservacion_suelo)}`
+        : '—',
+    ],
     [
       'Puntaje agua y clima / suelo',
       `${item.sub_scores ? Math.round(item.sub_scores.hidroclimatico) : '—'} / ${item.sub_scores ? Math.round(item.sub_scores.suelo) : '—'}`,
@@ -126,16 +121,60 @@ function DetalleTecnico({
     ],
   ]
   return (
-    <table className="detalle-tecnico-tabla">
-      <tbody>
+    <table className="w-full text-xs tabular-nums">
+      <tbody className="divide-y">
         {filas.map(([k, v]) => (
           <tr key={k}>
-            <th scope="row">{k}</th>
-            <td>{v}</td>
+            <th scope="row" className="py-1.5 pr-3 text-left font-normal text-muted-foreground">{k}</th>
+            <td className="py-1.5 text-right font-medium">{v}</td>
           </tr>
         ))}
       </tbody>
     </table>
+  )
+}
+
+/**
+ * Qué cultivo conviene según qué se priorice. Si los tres enfoques coinciden, alcanza con una línea.
+ * La fila del enfoque de equilibrio es la recomendación principal.
+ */
+function SegunPrioridad({
+  analisis,
+  resumen,
+}: {
+  analisis: readonly AnalisisObjetivo[]
+  resumen?: string
+}) {
+  const coinciden = new Set(analisis.map((a) => a.cultivo)).size === 1
+  return (
+    <Seccion titulo="Según qué priorice">
+      {!coinciden && (
+        <ul className="-my-2 divide-y text-sm">
+          {analisis.map((a) => {
+            const meta = OBJETIVOS_PRODUCTOR_META[a.objetivo]
+            const rango = formatRangoQq(a.rinde_kg_ha)
+            return (
+              <li key={a.objetivo} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                <div className="min-w-0">
+                  <p className="text-muted-foreground" title={meta.subtitulo}>
+                    {meta.titulo}
+                  </p>
+                  <p className="tabular-nums">
+                    <strong className="font-semibold">{getCultivoDisplayName(a.cultivo)}</strong>
+                    {rango && <span className="text-muted-foreground"> · {rango}</span>}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {a.es_recomendado && <Badge variant="suave">Recomendado</Badge>}
+                  <RiesgoBadge riesgo={a.riesgo} />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {resumen && <p className="text-sm">{resumen}</p>}
+    </Seccion>
   )
 }
 
@@ -148,45 +187,19 @@ export function RecommendationPanel({
   onRetry,
   faseEnso,
   departamento,
+  analisisObjetivos = [],
+  resumenObjetivos,
 }: RecommendationPanelProps) {
-  const [expandedCropId, setExpandedCropId] = useState<string | null>(null)
-  const [moreOpenCropId, setMoreOpenCropId] = useState<string | null>(null)
-  const [tecnicoOpenCropId, setTecnicoOpenCropId] = useState<string | null>(null)
-  const [showAllCrops, setShowAllCrops] = useState<boolean>(false)
+  const [abierto, setAbierto] = useState<string | null>(null)
+  const [verTodos, setVerTodos] = useState(false)
 
   if (errorMessage || !recomendacion) {
     return (
-      <section
-        className="panel-section recommendation-section"
-        aria-live="polite"
-      >
-        <div className="section-header-row">
-          <div>
-            <h2 className="section-title">Estrategia de rotación</h2>
-          </div>
-        </div>
-        <div className="telemetry-error-box" role="alert">
-          <AlertTriangle size={16} aria-hidden="true" />
-          <div className="telemetry-error-content">
-            <strong>Ocurrió un error inesperado</strong>
-            <p>
-              {errorMessage && errorMessage !== 'Ocurrió un error inesperado'
-                ? errorMessage
-                : 'No fue posible completar la simulación para el campo seleccionado.'}
-            </p>
-          </div>
-          {onRetry && (
-            <button
-              type="button"
-              className="recommendation-retry-btn"
-              onClick={onRetry}
-            >
-              <RefreshCw size={13} aria-hidden="true" />
-              <span>Reintentar</span>
-            </button>
-          )}
-        </div>
-      </section>
+      <Seccion titulo="Estrategia de rotación">
+        <Aviso tono="error" onReintentar={onRetry}>
+          {errorMessage ?? 'No fue posible completar la simulación para el campo seleccionado.'}
+        </Aviso>
+      </Seccion>
     )
   }
 
@@ -201,284 +214,195 @@ export function RecommendationPanel({
     return grupos
   }, new Map())
 
-  // Anti-clutter: mostrar Top 3 por defecto
-  const visibleRanking = showAllCrops ? sembrables : sembrables.slice(0, 3)
-  const safeAdvertencias = humanizeAgronomicWarnings([advertencias])
-
-  const handleToggleCrop = (cultivoId: string) => {
-    setExpandedCropId((prev) => (prev === cultivoId ? null : cultivoId))
-    if (moreOpenCropId && moreOpenCropId !== cultivoId) {
-      setMoreOpenCropId(null)
-    }
-  }
+  const visibles = verTodos ? sembrables : sembrables.slice(0, CULTIVOS_A_LA_VISTA)
+  const avisos = humanizeAgronomicWarnings([advertencias])
 
   return (
-    <section
-      className="panel-section recommendation-section"
-      aria-live="polite"
-    >
-      <div className="section-header-row">
-        <div>
-          <h2 className="section-title">Estrategia de rotación</h2>
-        </div>
-        {isWhatIfActive && (
-          <span className="what-if-active-pill">Escenario simulado</span>
-        )}
-      </div>
-
-      {safeAdvertencias.length > 0 && (
-        <div className="telemetry-warning-banner" role="status">
-          <AlertTriangle size={15} aria-hidden="true" />
-          <div className="telemetry-warning-list">
-            {safeAdvertencias.map((adv, idx) => (
-              <span key={`${idx}-${adv}`}>{adv}</span>
+    <>
+      <Seccion
+        titulo="Estrategia de rotación"
+        descripcion="Toque un cultivo para ver su riesgo y su rinde."
+        accion={isWhatIfActive ? <Badge variant="medio">Escenario simulado</Badge> : undefined}
+      >
+        <p className="sr-only" role="status">
+          Cultivo recomendado: {getCultivoDisplayName(recomendacion.cultivo)}
+        </p>
+        {avisos.length > 0 && (
+          <Aviso>
+            {avisos.map((texto) => (
+              <p key={texto}>{texto}</p>
             ))}
-          </div>
-        </div>
-      )}
+          </Aviso>
+        )}
 
-      {/* LISTADO ÚNICO INTERACTIVO: AL TOCAR CUALQUIER CULTIVO SE EXPANDE SU CARD COMPLETA */}
-      <div className="ranking-box">
-        <div className="ranking-list">
-          {visibleRanking.map((item, idx) => {
-            const cropName = getCultivoDisplayName(item.cultivo)
-            const cropMeta = CULTIVOS_CATALOGO[item.cultivo as CultivoId]
-            const riskInfo = getRiskLabelAndClass(item.riesgo)
-            const isTop = idx === 0
-            const isRecommended = item.cultivo === recomendacion.cultivo
-            const roundedScore = Math.round(item.score_final)
-            const isExpanded = expandedCropId === item.cultivo
-            const isMoreOpen = moreOpenCropId === item.cultivo
-            const isTecnicoOpen = tecnicoOpenCropId === item.cultivo
+        <ol className="divide-y border-y">
+          {visibles.map((item, i) => (
+            <FilaCultivo
+              key={item.cultivo}
+              item={item}
+              puesto={i + 1}
+              recomendacion={item.cultivo === recomendacion.cultivo ? recomendacion : null}
+              abierto={abierto === item.cultivo}
+              onAlternar={() => setAbierto((previo) => (previo === item.cultivo ? null : item.cultivo))}
+              faseEnso={faseEnso}
+              departamento={departamento}
+            />
+          ))}
+        </ol>
 
-            const waterScore =
-              item.sub_scores?.hidroclimatico ??
-              (isRecommended ? recomendacion.sub_scores.hidroclimatico : item.score_final)
-            const soilScore =
-              item.sub_scores?.suelo ??
-              (isRecommended ? recomendacion.sub_scores.suelo : item.score_final)
-            const aporteSuelo = textoAporteSuelo(soilScore)
-            // Si no hay probabilidad publicada, el badge de categoría sigue siendo la referencia.
-            const tieneFrecuencia = item.prob_anio_malo_tipica != null
-
-            const headlineReason = isRecommended
-              ? (recomendacion.factores_clave_ml[0] ??
-                'Mayor aptitud frente a la disponibilidad hídrica del lote y el balance del suelo.')
-              : cropMeta
-                ? `${cropMeta.aporteCarbonoLabel} · Demanda hídrica: ${cropMeta.demandaHidricaLabel}.`
-                : `Puesto #${idx + 1} para las condiciones actuales del lote.`
-
-            return (
-              <div
-                key={item.cultivo}
-                className={`ranking-row ${isTop ? 'top-rank' : ''} ${isExpanded ? 'expanded' : ''}`}
-              >
-                <button
-                  type="button"
-                  className="ranking-row-trigger"
-                  aria-expanded={isExpanded}
-                  onClick={() => handleToggleCrop(item.cultivo)}
-                >
-                  <div className="ranking-row-head">
-                    <div className="ranking-crop-title">
-                      <span className="rank-index">#{idx + 1}</span>
-                      <strong>{cropName}</strong>
-                      {!tieneFrecuencia && (
-                        <span className={riskInfo.className}>
-                          {item.riesgo === 'critico' ? (
-                            <ShieldAlert size={12} />
-                          ) : item.riesgo === 'alto' ? (
-                            <AlertTriangle size={12} />
-                          ) : null}
-                          <span>{riskInfo.label}</span>
-                        </span>
-                      )}
-                    </div>
-                    <div className="ranking-score-right">
-                      <span className="ranking-resumen-compacto">
-                        {resumenCompacto(item, cropName, waterScore)}
-                      </span>
-                      {isExpanded ? (
-                        <ChevronUp size={14} aria-hidden="true" />
-                      ) : (
-                        <ChevronDown size={14} aria-hidden="true" />
-                      )}
-                    </div>
-                  </div>
-
-                  <div
-                    className="ranking-bar-track"
-                    title="Posición relativa según el objetivo elegido (agua y clima + aporte al suelo)"
-                  >
-                    <div
-                      className={`ranking-bar-fill ${isTop ? 'winner-bar' : 'standard-bar'}`}
-                      style={{
-                        width: `${Math.min(100, Math.max(6, roundedScore))}%`,
-                      }}
-                    />
-                  </div>
-                </button>
-
-                {isExpanded && (
-                  <div className="winner-card ranking-expanded-card">
-                    <div className="winner-top-row">
-                      <div className="winner-main-info">
-                        <span className="winner-kicker">
-                          {isRecommended
-                            ? 'Cultivo recomendado'
-                            : `Alternativa #${idx + 1}`}
-                        </span>
-                        <h3 className="winner-crop-name">{cropName}</h3>
-                        <p className="winner-headline-reason">
-                          {headlineReason}
-                        </p>
-                      </div>
-                    </div>
-
-                    <RiesgoRindeResumen
-                      datos={item}
-                      nombreCultivo={cropName}
-                      esCobertura={esCobertura(item.cultivo)}
-                      hidroclimatico={waterScore}
-                      aniosEvaluados={item.anios_evaluados}
-                      fase={faseEnso}
-                      departamento={departamento}
-                    />
-
-                    <div className="pillars-breakdown">
-                      <div className="pillar-item">
-                        <div className="pillar-label-row">
-                          <span>Aporte al suelo y la rotación</span>
-                          <strong className={`pillar-score nivel-${aporteSuelo.nivel}`}>
-                            {aporteSuelo.texto}
-                          </strong>
-                        </div>
-                        <div className="progress-track heat-track">
-                          <div
-                            className="progress-fill heat-fill"
-                            style={{
-                              width: `${Math.min(100, Math.round(soilScore))}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* "+ Mas..." SIN CONTENEDOR EN ESQUINA INFERIOR DERECHA */}
-                    <div className="winner-more-row">
-                      <button
-                        type="button"
-                        className="detail-link-btn"
-                        onClick={() =>
-                          setMoreOpenCropId((prev) =>
-                            prev === item.cultivo ? null : item.cultivo
-                          )
-                        }
-                        aria-expanded={isMoreOpen}
-                      >
-                        {isMoreOpen ? '− Menos' : '+ Más...'}
-                      </button>
-                    </div>
-
-                    {isMoreOpen && (
-                      <div className="winner-detail-drawer">
-                        {isRecommended && (
-                          <>
-                            <span className="detail-section-subtitle">
-                              Factores determinantes del análisis
-                            </span>
-                            <div className="ml-factors-list">
-                              {recomendacion.factores_clave_ml.map(
-                                (factor, factorIdx) => (
-                                  <div key={factorIdx} className="ml-factor-item">
-                                    <CheckCircle2
-                                      size={14}
-                                      className="ml-factor-icon"
-                                    />
-                                    <span>{factor}</span>
-                                  </div>
-                                )
-                              )}
-                            </div>
-                          </>
-                        )}
-
-                        {cropMeta && (
-                          <p className="winner-crop-subtitle">
-                            <strong>Aporte al lote:</strong>{' '}
-                            {cropMeta.aporteCarbonoLabel} ·{' '}
-                            <strong>Consumo de agua:</strong>{' '}
-                            {cropMeta.demandaHidricaLabel}
-                          </p>
-                        )}
-
-                        <div className="explanation-callout">
-                          <Info size={16} className="explanation-icon" />
-                          <p>
-                            {isRecommended
-                              ? recomendacion.explicacion
-                              : `${cropName} queda en el puesto #${idx + 1}: ${resumenCompacto(item, cropName, waterScore)}; aporte al suelo ${aporteSuelo.texto.toLowerCase()}.`}
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          className="detail-link-btn detalle-tecnico-btn"
-                          onClick={() =>
-                            setTecnicoOpenCropId((prev) =>
-                              prev === item.cultivo ? null : item.cultivo
-                            )
-                          }
-                          aria-expanded={isTecnicoOpen}
-                        >
-                          {isTecnicoOpen ? '− Ocultar detalle técnico' : 'Ver detalle técnico'}
-                        </button>
-                        {isTecnicoOpen && <DetalleTecnico item={item} departamento={departamento} />}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-
-        {sembrables.length > 3 && (
-          <button
-            type="button"
-            className="show-all-crops-btn"
-            onClick={() => setShowAllCrops((prev) => !prev)}
-          >
-            <span>
-              {showAllCrops
-                ? 'Mostrar solo los 3 primeros'
-                : `Ver todos los cultivos (${sembrables.length})`}
-            </span>
-            {showAllCrops ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-          </button>
+        {sembrables.length > CULTIVOS_A_LA_VISTA && (
+          <Button type="button" variant="outline" size="sm" className="self-center" onClick={() => setVerTodos((v) => !v)}>
+            {verTodos ? `Mostrar solo los ${CULTIVOS_A_LA_VISTA} primeros` : `Ver todos los cultivos (${sembrables.length})`}
+          </Button>
         )}
 
         {noSembrablesPorMotivo.size > 0 && (
-          <div className="unavailable-crops" role="note">
-            <div className="unavailable-crops-head">
-              <Lock size={13} aria-hidden="true" />
-              <span>Cultivos no disponibles en este lote</span>
-            </div>
+          <div className="flex flex-col gap-3">
+            <h4 className="font-sans text-sm font-semibold text-muted-foreground">Cultivos no disponibles</h4>
             {[...noSembrablesPorMotivo.entries()].map(([motivo, cultivos]) => (
-              <div key={motivo} className="unavailable-group">
-                <div className="unavailable-chips">
+              <div key={motivo} className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   {cultivos.map((nombre) => (
-                    <span key={nombre} className="unavailable-chip">
+                    <Badge key={nombre} variant="outline" className="font-normal text-muted-foreground">
                       {nombre}
-                    </span>
+                    </Badge>
                   ))}
                 </div>
-                <p className="unavailable-reason">{motivo}</p>
+                <p className="text-xs text-muted-foreground">{motivo}</p>
               </div>
             ))}
           </div>
         )}
-      </div>
-    </section>
+      </Seccion>
+
+      {analisisObjetivos.length > 0 && <SegunPrioridad analisis={analisisObjetivos} resumen={resumenObjetivos} />}
+    </>
+  )
+}
+
+function FilaCultivo({
+  item,
+  puesto,
+  recomendacion,
+  abierto,
+  onAlternar,
+  faseEnso,
+  departamento,
+}: {
+  item: RankingCultivoItem
+  puesto: number
+  /** Solo en el cultivo recomendado: trae la explicación y los factores. */
+  recomendacion: RecomendacionPrincipal | null
+  abierto: boolean
+  onAlternar: () => void
+  faseEnso?: FaseEnso | null
+  departamento?: DepartamentoReferencia | null
+}) {
+  const [masInfo, setMasInfo] = useState(false)
+  const [tecnico, setTecnico] = useState(false)
+  const nombre = getCultivoDisplayName(item.cultivo)
+  const meta = CULTIVOS_CATALOGO[item.cultivo as CultivoId]
+  const agua = item.sub_scores?.hidroclimatico ?? recomendacion?.sub_scores.hidroclimatico ?? item.score_final
+  const suelo = item.sub_scores?.suelo ?? recomendacion?.sub_scores.suelo ?? item.score_final
+  const aporteSuelo = textoAporteSuelo(suelo)
+  const primero = puesto === 1
+  const motivo = recomendacion
+    ? (recomendacion.factores_clave_ml[0] ??
+      'Mayor aptitud frente a la disponibilidad hídrica del lote y el balance del suelo.')
+    : meta
+      ? `${meta.aporteCarbonoLabel} · Demanda hídrica: ${meta.demandaHidricaLabel}.`
+      : `Puesto ${puesto} para las condiciones actuales del lote.`
+
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={abierto}
+        onClick={onAlternar}
+        className="flex w-full cursor-pointer items-start gap-3 rounded-sm py-3 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        <span
+          className={cn(
+            'flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums',
+            primero ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+          )}
+        >
+          #{puesto}
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="flex flex-wrap items-center gap-2">
+            <strong className={cn('font-semibold', primero ? 'text-lg leading-tight' : 'text-base')}>{nombre}</strong>
+            {recomendacion && <Badge variant="suave">Recomendado</Badge>}
+            {/* Sin una frecuencia publicada, la categoría es la única referencia de riesgo. */}
+            {item.prob_anio_malo_tipica == null && <RiesgoBadge riesgo={item.riesgo} />}
+          </span>
+          <span className="text-sm text-muted-foreground tabular-nums">{resumenCompacto(item, nombre, agua)}</span>
+          <span
+            className="h-1.5 overflow-hidden rounded-full bg-muted"
+            title="Posición relativa con igual peso para agua y clima y aporte al suelo"
+          >
+            <span
+              className={cn('block h-full rounded-full', primero ? 'bg-primary' : 'bg-primary-lighter')}
+              style={{ width: `${Math.min(100, Math.max(6, Math.round(item.score_final)))}%` }}
+            />
+          </span>
+        </span>
+        <ChevronDown
+          size={18}
+          className={cn('mt-2 shrink-0 text-muted-foreground transition-transform', abierto && 'rotate-180')}
+          aria-hidden="true"
+        />
+      </button>
+
+      <Desplegable abierto={abierto}>
+        <div className="flex flex-col gap-4 pb-5 sm:pl-12">
+          <p className="text-sm">{motivo}</p>
+          <RiesgoRindeResumen
+            datos={item}
+            nombreCultivo={nombre}
+            esCobertura={esCobertura(item.cultivo)}
+            hidroclimatico={agua}
+            aniosEvaluados={item.anios_evaluados}
+            fase={faseEnso}
+            departamento={departamento}
+          />
+          <Medidor etiqueta="Aporte al suelo y la rotación" lectura={aporteSuelo.texto} pct={suelo} color="suelo" />
+
+          <BotonDetalle abierto={masInfo} onCambiar={() => setMasInfo((v) => !v)}>
+            {masInfo ? 'Ver menos' : 'Por qué este puesto'}
+          </BotonDetalle>
+          <Desplegable abierto={masInfo}>
+            <div className="flex flex-col gap-3 text-sm">
+              <p>
+                {recomendacion
+                  ? recomendacion.explicacion
+                  : `${nombre} queda en el puesto ${puesto}: ${resumenCompacto(item, nombre, agua)}; aporte al suelo ${aporteSuelo.texto.toLowerCase()}.`}
+              </p>
+              {recomendacion && recomendacion.factores_clave_ml.length > 0 && (
+                <ul className="flex flex-col gap-1.5">
+                  {recomendacion.factores_clave_ml.map((factor) => (
+                    <li key={factor} className="flex items-start gap-2">
+                      <CircleCheck size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+                      {factor}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {meta && (
+                <p className="text-muted-foreground">
+                  Aporte al lote: {meta.aporteCarbonoLabel}. Consumo de agua: {meta.demandaHidricaLabel}.
+                </p>
+              )}
+              <BotonDetalle abierto={tecnico} onCambiar={() => setTecnico((v) => !v)}>
+                {tecnico ? 'Ocultar detalle técnico' : 'Ver detalle técnico'}
+              </BotonDetalle>
+              <Desplegable abierto={tecnico}>
+                <DetalleTecnico item={item} departamento={departamento} />
+              </Desplegable>
+            </div>
+          </Desplegable>
+        </div>
+      </Desplegable>
+    </li>
   )
 }

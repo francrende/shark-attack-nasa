@@ -1,5 +1,12 @@
-import { useId, useState } from 'react'
-import { AlertTriangle, Check, X } from 'lucide-react'
+import { useId, useState, type ReactNode } from 'react'
+import { AlertTriangle, Check, Loader2 } from 'lucide-react'
+import { Aviso } from '@/components/Aviso'
+import { Selector } from '@/components/Selector'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { cn } from '@/lib/utils'
 import type {
   CampoImportacion,
   HojaImportacion,
@@ -22,8 +29,29 @@ interface Props {
   onDescartar: () => void
 }
 
-const DATO_EXTRA = ''
 const FILAS_DE_EJEMPLO = 3
+
+const CLASE_FALTA = 'border-gold-yellow-dark bg-gold-yellow-soft'
+
+function Subtitulo({ children }: { children: ReactNode }) {
+  return <h4 className="font-sans text-sm font-semibold tracking-normal text-foreground">{children}</h4>
+}
+
+function Campo({ id, etiqueta, ayuda, children }: { id: string; etiqueta: string; ayuda?: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label htmlFor={id} className="text-sm font-medium">
+        {etiqueta}
+      </label>
+      {children}
+      {ayuda && <span className="text-xs text-muted-foreground">{ayuda}</span>}
+    </div>
+  )
+}
+
+const TABLA = 'w-full border-collapse text-sm'
+const TH = 'px-2 py-2 text-left text-xs font-semibold whitespace-nowrap text-muted-foreground first:pl-0'
+const TD = 'border-t px-2 py-2 first:pl-0'
 
 /** Ajuste completo de una hoja: el backend reemplaza el de la hoja con lo que se manda. */
 function ajusteDe(hoja: HojaImportacion, cambios: Partial<RevisionHoja>): RevisionHoja {
@@ -62,97 +90,90 @@ export function VistaPrevia({ importacion, lotes, ocupado, error, onRevisar, onC
   }
 
   return (
-    <div className="importar-previa">
-      <section className="gestion-seccion" aria-label="Lo que se entendió de la planilla">
-        <h3>{importacion.archivo_nombre}</h3>
-        <p className="gestion-texto">
-          Revise cómo se interpretó cada hoja. Nada se guarda hasta que confirme, y después lo puede deshacer.
-        </p>
-        <div className={`gestion-campo importar-lote ${faltaLote ? 'importar-falta' : ''}`}>
-          <label htmlFor={idLote}>¿De qué lote son los datos?</label>
-          <select
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
+        <div className="grid items-end gap-4 sm:grid-cols-2">
+          <div className="min-w-0">
+            <p className="text-sm text-muted-foreground">Así se interpretó</p>
+            <p className="font-semibold break-all">{importacion.archivo_nombre}</p>
+          </div>
+          <Campo
             id={idLote}
-            value={importacion.field_id ?? ''}
-            onChange={(e) => onRevisar({ field_id: e.target.value || null })}
-            disabled={ocupado}
+            etiqueta="¿De qué lote son los datos?"
+            ayuda={faltaLote ? 'El archivo no tiene una columna con el lote: elija uno.' : undefined}
           >
-            <option value="">Según la columna «Lote» de la planilla</option>
-            {lotes.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.nombre}
-              </option>
-            ))}
-          </select>
-          {faltaLote && (
-            <span className="gestion-ayuda">La planilla no tiene una columna con el lote: elija uno.</span>
-          )}
+            <Selector
+              id={idLote}
+              valor={importacion.field_id ?? ''}
+              onCambiar={(v) => onRevisar({ field_id: v || null })}
+              disabled={ocupado}
+              vacio="Según la columna «Lote» del archivo"
+              grupos={[{ opciones: lotes.map((l) => ({ valor: l.id, etiqueta: l.nombre })) }]}
+              className={faltaLote ? CLASE_FALTA : undefined}
+            />
+          </Campo>
         </div>
-      </section>
 
-      {importacion.hojas.length > 1 && (
-        <nav className="gestion-tabs" aria-label="Hojas de la planilla">
-          {importacion.hojas.map((h, i) => (
-            <button
-              key={h.nombre}
-              type="button"
-              className={`gestion-tab-btn ${i === activa ? 'active' : ''} ${h.incluir ? '' : 'importar-tab-excluida'}`}
-              aria-current={i === activa ? 'page' : undefined}
-              onClick={() => setActiva(i)}
+        {importacion.hojas.length > 1 && (
+          <Tabs value={String(activa)} onValueChange={(v) => setActiva(Number(v))}>
+            <TabsList
+              aria-label="Hojas del archivo"
+              className="scroll-discreto max-w-full justify-start group-data-[orientation=horizontal]/tabs:h-10"
             >
-              {h.faltantes.length > 0 && h.incluir ? (
-                <AlertTriangle size={14} aria-label="Falta completar datos" />
-              ) : null}
-              <span>{h.nombre}</span>
-            </button>
-          ))}
-        </nav>
-      )}
+              {importacion.hojas.map((h, i) => (
+                <TabsTrigger
+                  key={h.nombre}
+                  value={String(i)}
+                  aria-controls={undefined}
+                  className={cn('flex-none px-3 text-muted-foreground data-[state=active]:bg-card', !h.incluir && 'line-through')}
+                >
+                  {h.faltantes.length > 0 && h.incluir && <AlertTriangle aria-label="Falta completar datos" />}
+                  {h.nombre}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
 
-      {hoja && (
-        <PanelHoja
-          key={hoja.nombre}
-          hoja={hoja}
-          importacion={importacion}
-          lugar={lugarDeLosDatos(importacion, lotes)}
-          ocupado={ocupado}
-          onRevisar={(cambios) => revisarHoja(hoja, cambios)}
-        />
-      )}
+        {hoja && (
+          <PanelHoja
+            key={hoja.nombre}
+            hoja={hoja}
+            importacion={importacion}
+            lugar={lugarDeLosDatos(importacion, lotes)}
+            ocupado={ocupado}
+            onRevisar={(cambios) => revisarHoja(hoja, cambios)}
+          />
+        )}
+      </div>
 
-      <section className="importar-pie" aria-label="Confirmar importación">
-        <div>
-          <p className="importar-pie-total">{plural(filasAGuardar, 'fila lista', 'filas listas')} para guardar</p>
-          {filasConError > 0 && (
-            <p className="gestion-ayuda">{plural(filasConError, 'fila tiene', 'filas tienen')} errores y no se van a guardar.</p>
-          )}
-          {conFaltantes.length > 0 && (
-            <p className="gestion-ayuda">
-              Falta completar datos en {conFaltantes.map((h) => `«${h.nombre}»`).join(', ')}.
-            </p>
-          )}
-          {error && (
-            <p className="gestion-error" role="alert">
-              {error}
-            </p>
-          )}
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t px-6 py-4">
+        <div className="text-sm text-muted-foreground" aria-live="polite">
+          <p className="font-semibold text-foreground">{plural(filasAGuardar, 'fila lista', 'filas listas')} para guardar</p>
+          {filasConError > 0 && <p>{plural(filasConError, 'fila tiene', 'filas tienen')} errores y no se van a guardar.</p>}
+          {conFaltantes.length > 0 && <p>Falta completar datos en {conFaltantes.map((h) => `«${h.nombre}»`).join(', ')}.</p>}
         </div>
-        <div className="gestion-form-acciones">
-          <button type="button" className="gestion-btn-secundario" onClick={onDescartar} disabled={ocupado}>
-            <X size={14} aria-hidden="true" />
-            <span>Descartar</span>
-          </button>
-          <button
+        <div className="flex gap-2">
+          <Button type="button" variant="ghost" onClick={onDescartar} disabled={ocupado}>
+            Descartar
+          </Button>
+          <Button
             type="button"
-            className="gestion-btn-primario"
+            variant="action"
             onClick={onConfirmar}
             disabled={ocupado || filasAGuardar === 0 || conFaltantes.length > 0}
           >
-            <Check size={14} aria-hidden="true" />
-            <span>{ocupado ? 'Procesando…' : `Guardar ${plural(filasAGuardar, 'fila', 'filas')}`}</span>
-          </button>
+            {ocupado ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Check aria-hidden="true" />}
+            {ocupado ? 'Procesando…' : `Guardar ${plural(filasAGuardar, 'fila', 'filas')}`}
+          </Button>
         </div>
-      </section>
-    </div>
+        {error && (
+          <Aviso tono="error" className="w-full">
+            {error}
+          </Aviso>
+        )}
+      </footer>
+    </>
   )
 }
 
@@ -178,57 +199,44 @@ function PanelHoja({ hoja, importacion, lugar, ocupado, onRevisar }: PropsHoja) 
   ]
 
   return (
-    <section className="gestion-seccion importar-hoja" aria-label={`Hoja ${hoja.nombre}`}>
-      {(hoja.titulo || hoja.descripcion) && (
-        <div className="importar-interpretacion">
-          {hoja.titulo && <strong>{hoja.titulo}</strong>}
-          {hoja.descripcion && <p>{hoja.descripcion}</p>}
-        </div>
-      )}
-      <p className="importar-resumen">
-        <strong>{ETIQUETAS_TIPO[hoja.tipo]}</strong>: {plural(hoja.filas_validas, 'fila lista', 'filas listas')} de{' '}
-        {formatNumero(hoja.total_filas)}, {lugar}.
-      </p>
+    <section className="flex flex-col gap-5" aria-label={`Hoja ${hoja.nombre}`}>
+      <div className="text-sm">
+        {hoja.titulo && <p className="font-semibold">{hoja.titulo}</p>}
+        {hoja.descripcion && <p className="text-muted-foreground">{hoja.descripcion}</p>}
+        <p>
+          <strong>{ETIQUETAS_TIPO[hoja.tipo]}</strong>: {plural(hoja.filas_validas, 'fila lista', 'filas listas')} de{' '}
+          {formatNumero(hoja.total_filas)}, {lugar}.
+        </p>
+      </div>
 
-      <div className="importar-controles">
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         {libre && (
-          <div className="gestion-campo">
-            <label htmlFor={idTipo}>Dónde se guarda</label>
-            <select
-              id={idTipo}
-              value={hoja.tipo}
-              onChange={(e) => onRevisar({ tipo: e.target.value as TipoImportacion, mapeo: undefined, valores_fijos: undefined })}
-              disabled={ocupado}
-            >
-              {importacion.tipos_disponibles.map((t) => (
-                <option key={t.tipo} value={t.tipo}>
-                  {t.etiqueta}
-                </option>
-              ))}
-            </select>
+          <div className="w-64">
+            <Campo id={idTipo} etiqueta="Dónde se guarda">
+              <Selector
+                id={idTipo}
+                valor={hoja.tipo}
+                onCambiar={(v) => onRevisar({ tipo: v as TipoImportacion, mapeo: undefined, valores_fijos: undefined })}
+                disabled={ocupado}
+                grupos={[{ opciones: importacion.tipos_disponibles.map((t) => ({ valor: t.tipo, etiqueta: t.etiqueta })) }]}
+              />
+            </Campo>
           </div>
         )}
-        <label className="gestion-check">
-          <input
-            type="checkbox"
-            checked={hoja.incluir}
-            onChange={(e) => onRevisar({ incluir: e.target.checked })}
-            disabled={ocupado}
-          />
+        <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium">
+          <Checkbox checked={hoja.incluir} onCheckedChange={(v) => onRevisar({ incluir: v === true })} disabled={ocupado} />
           Importar esta hoja
         </label>
       </div>
 
       {hoja.avisos.map((a) => (
-        <p key={a} className="gestion-aviso">
-          {a}
-        </p>
+        <Aviso key={a}>{a}</Aviso>
       ))}
 
       {fijos.length > 0 && (
-        <div className="importar-fijos">
-          <p className="gestion-subtitulo">Datos para todas las filas</p>
-          <div className="gestion-form-grid">
+        <div className="flex flex-col gap-3">
+          <Subtitulo>Datos para todas las filas</Subtitulo>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {fijos.map((campo) => (
               <CampoFijo
                 key={campo.campo}
@@ -236,9 +244,7 @@ function PanelHoja({ hoja, importacion, lugar, ocupado, onRevisar }: PropsHoja) 
                 valor={hoja.valores_fijos[campo.campo]}
                 falta={hoja.faltantes.some((f) => f.campo === campo.campo)}
                 ocupado={ocupado}
-                onCambiar={(valor) =>
-                  onRevisar({ valores_fijos: { ...hoja.valores_fijos, [campo.campo]: valor } })
-                }
+                onCambiar={(valor) => onRevisar({ valores_fijos: { ...hoja.valores_fijos, [campo.campo]: valor } })}
               />
             ))}
           </div>
@@ -248,7 +254,7 @@ function PanelHoja({ hoja, importacion, lugar, ocupado, onRevisar }: PropsHoja) 
       {hoja.formato === 'largo' ? (
         <TablaColumnas hoja={hoja} ocupado={ocupado} onMapeo={(mapeo) => onRevisar({ mapeo })} />
       ) : (
-        <p className="gestion-nota">
+        <p className="text-sm text-muted-foreground">
           Esta hoja tiene un mes por columna: se convierte en un registro por{' '}
           {hoja.formato === 'lluvia_diaria' ? 'día con lluvia' : 'mes'}.
         </p>
@@ -257,19 +263,17 @@ function PanelHoja({ hoja, importacion, lugar, ocupado, onRevisar }: PropsHoja) 
       <Muestra hoja={hoja} conLote={!importacion.field_id} />
 
       {hoja.errores.length > 0 && (
-        <div className="importar-errores">
-          <p className="gestion-subtitulo">
-            {plural(hoja.errores_total, 'fila con error', 'filas con error')} (no se van a guardar)
-          </p>
-          <ul className="gestion-lista">
+        <div className="flex flex-col gap-2 text-sm">
+          <Subtitulo>{plural(hoja.errores_total, 'fila con error', 'filas con error')} (no se van a guardar)</Subtitulo>
+          <ul className="list-disc pl-5">
             {hoja.errores.map((e) => (
               <li key={e.fila}>{e.mensaje}</li>
             ))}
           </ul>
           {hoja.errores_total > hoja.errores.length && (
-            <p className="gestion-ayuda">
-              Y {plural(hoja.errores_total - hoja.errores.length, 'fila más', 'filas más')}. Corrija la planilla y súbala
-              de nuevo si quiere guardarlas.
+            <p className="text-muted-foreground">
+              Y {plural(hoja.errores_total - hoja.errores.length, 'fila más', 'filas más')}. Corrija el archivo y súbalo de
+              nuevo si quiere guardarlas.
             </p>
           )}
         </div>
@@ -293,35 +297,31 @@ function CampoFijo({
 }) {
   const id = useId()
   const actual = valor === undefined || valor === null ? '' : String(valor)
+  const clase = falta ? CLASE_FALTA : undefined
   let control
-  if (campo.clase === 'categoria' && campo.opciones) {
+  if ((campo.clase === 'categoria' && campo.opciones) || campo.clase === 'si_no') {
+    const siNo = campo.clase === 'si_no'
+    const opciones = siNo
+      ? [
+          { valor: 'true', etiqueta: 'Sí' },
+          { valor: 'false', etiqueta: 'No' },
+        ]
+      : (campo.opciones ?? []).map((o) => ({ valor: String(o), etiqueta: etiquetaDeOpcion(campo.campo, o) }))
     control = (
-      <select id={id} value={actual} onChange={(e) => onCambiar(e.target.value || null)} disabled={ocupado}>
-        <option value="">Elegir…</option>
-        {campo.opciones.map((o) => (
-          <option key={o} value={o}>
-            {etiquetaDeOpcion(campo.campo, o)}
-          </option>
-        ))}
-      </select>
-    )
-  } else if (campo.clase === 'si_no') {
-    control = (
-      <select
+      <Selector
         id={id}
-        value={actual}
-        onChange={(e) => onCambiar(e.target.value === '' ? null : e.target.value === 'true')}
+        valor={actual}
+        onCambiar={(v) => onCambiar(v === '' ? null : siNo ? v === 'true' : v)}
         disabled={ocupado}
-      >
-        <option value="">Elegir…</option>
-        <option value="true">Sí</option>
-        <option value="false">No</option>
-      </select>
+        vacio="Sin especificar"
+        grupos={[{ opciones }]}
+        className={clase}
+      />
     )
   } else {
     // Texto libre: se aplica al salir del campo, para no recalcular con cada letra.
     control = (
-      <input
+      <Input
         id={id}
         key={actual}
         type={campo.clase === 'fecha' ? 'date' : 'text'}
@@ -334,18 +334,14 @@ function CampoFijo({
           if (e.key === 'Enter') e.currentTarget.blur()
         }}
         disabled={ocupado}
+        className={clase}
       />
     )
   }
   return (
-    <div className={`gestion-campo ${falta ? 'importar-falta' : ''}`}>
-      <label htmlFor={id}>
-        {campo.etiqueta}
-        {falta ? ' (falta)' : ''}
-      </label>
+    <Campo id={id} etiqueta={`${campo.etiqueta}${falta ? ' (falta)' : ''}`} ayuda={campo.ayuda || undefined}>
       {control}
-      {campo.ayuda && <span className="gestion-ayuda">{campo.ayuda}</span>}
-    </div>
+    </Campo>
   )
 }
 
@@ -371,44 +367,44 @@ function TablaColumnas({
   )
 
   return (
-    <div className="importar-columnas">
-      <p className="gestion-subtitulo">Columnas de la planilla y a qué dato van</p>
-      <div className="gestion-tabla-wrap">
-        <table className="gestion-tabla importar-tabla">
+    <div className="flex flex-col gap-2">
+      <Subtitulo>Columnas del archivo y a qué dato van</Subtitulo>
+      <div className="overflow-x-auto pb-1">
+        <table className={TABLA}>
           <thead>
             <tr>
               {hoja.columnas.map((c) => {
                 const dudosa = c.campo !== null && c.confianza !== null && c.confianza < 1
                 return (
-                  <th key={c.indice} className={dudosa ? 'importar-col-dudosa' : undefined}>
-                    <label className="sr-only" htmlFor={`col-${hoja.nombre}-${c.indice}`}>
-                      Dato de la columna {c.encabezado}
-                    </label>
-                    <select
-                      id={`col-${hoja.nombre}-${c.indice}`}
-                      value={c.campo ?? DATO_EXTRA}
-                      onChange={(e) => cambiar(c.indice, e.target.value)}
+                  <th key={c.indice} className="px-2 pb-1 font-normal first:pl-0">
+                    <Selector
+                      aria-label={`Dato de la columna ${c.encabezado}`}
+                      valor={c.campo ?? ''}
+                      onCambiar={(v) => cambiar(c.indice, v)}
                       disabled={ocupado}
-                      title={dudosa ? 'Revise esta columna: el encabezado no coincide exactamente.' : undefined}
-                    >
-                      <option value={DATO_EXTRA}>Guardar como dato extra</option>
-                      {hoja.campos_disponibles.map((campo) => {
-                        const enOtra = asignados.has(campo.campo) && asignados.get(campo.campo) !== c.indice
-                        return (
-                          <option key={campo.campo} value={campo.campo} disabled={enOtra}>
-                            {campo.etiqueta}
-                            {enOtra ? ' (ya está en otra columna)' : ''}
-                          </option>
-                        )
-                      })}
-                    </select>
+                      size="sm"
+                      vacio="Guardar como dato extra"
+                      grupos={[
+                        {
+                          opciones: hoja.campos_disponibles.map((campo) => {
+                            const enOtra = asignados.has(campo.campo) && asignados.get(campo.campo) !== c.indice
+                            return {
+                              valor: campo.campo,
+                              etiqueta: `${campo.etiqueta}${enOtra ? ' (ya está en otra columna)' : ''}`,
+                              deshabilitada: enOtra,
+                            }
+                          }),
+                        },
+                      ]}
+                      className={cn('w-44', dudosa && CLASE_FALTA)}
+                    />
                   </th>
                 )
               })}
             </tr>
             <tr>
               {hoja.columnas.map((c) => (
-                <th key={c.indice} className="importar-encabezado-original">
+                <th key={c.indice} scope="col" className={TH}>
                   {c.encabezado}
                 </th>
               ))}
@@ -418,14 +414,16 @@ function TablaColumnas({
             {filasEjemplo.map((k) => (
               <tr key={k}>
                 {hoja.columnas.map((c) => (
-                  <td key={c.indice}>{c.ejemplos[k] ?? ''}</td>
+                  <td key={c.indice} className={TD}>
+                    {c.ejemplos[k] ?? ''}
+                  </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="gestion-ayuda">
+      <p className="text-xs text-muted-foreground">
         Las columnas resaltadas se asignaron por parecido: conviene revisarlas. Lo que va como dato extra se guarda igual,
         junto a cada registro.
       </p>
@@ -459,37 +457,37 @@ function Muestra({ hoja, conLote }: { hoja: HojaImportacion; conLote: boolean })
   const hayAdicionales = hoja.muestra.some((f) => adicionales(f.datos) !== '')
 
   return (
-    <div className="importar-muestra">
-      <p className="gestion-subtitulo">
+    <div className="flex flex-col gap-2">
+      <Subtitulo>
         Así se va a guardar{hoja.filas_validas > hoja.muestra.length ? ` (primeras ${hoja.muestra.length} filas)` : ''}
-      </p>
-      <div className="gestion-tabla-wrap">
-        <table className="gestion-tabla">
+      </Subtitulo>
+      <div className="overflow-x-auto pb-1">
+        <table className={TABLA}>
           <thead>
             <tr>
-              <th>Fila</th>
-              {conLote && <th>Lote</th>}
+              <th scope="col" className={TH}>Fila</th>
+              {conLote && <th scope="col" className={TH}>Lote</th>}
               {visibles
                 .filter((c) => !['profundidad_desde_cm', 'profundidad_hasta_cm'].includes(c.campo))
                 .map((c) => (
-                  <th key={c.campo}>{c.etiqueta}</th>
+                  <th key={c.campo} scope="col" className={TH}>{c.etiqueta}</th>
                 ))}
-              {hayAdicionales && <th>Datos extra</th>}
+              {hayAdicionales && <th scope="col" className={TH}>Datos extra</th>}
             </tr>
           </thead>
           <tbody>
             {hoja.muestra.map((f) => (
               <tr key={f.fila}>
-                <td className="numero">{f.fila}</td>
-                {conLote && <td>{f.lote ?? '—'}</td>}
+                <td className={cn(TD, 'tabular-nums')}>{f.fila}</td>
+                {conLote && <td className={TD}>{f.lote ?? '—'}</td>}
                 {visibles
                   .filter((c) => !['profundidad_desde_cm', 'profundidad_hasta_cm'].includes(c.campo))
                   .map((c) => (
-                    <td key={c.campo} className={c.clase === 'numero' ? 'numero' : undefined}>
+                    <td key={c.campo} className={cn(TD, c.clase === 'numero' && 'whitespace-nowrap tabular-nums')}>
                       {valor(f.datos, c)}
                     </td>
                   ))}
-                {hayAdicionales && <td className="importar-extra">{adicionales(f.datos)}</td>}
+                {hayAdicionales && <td className={cn(TD, 'min-w-48 text-xs text-muted-foreground')}>{adicionales(f.datos)}</td>}
               </tr>
             ))}
           </tbody>

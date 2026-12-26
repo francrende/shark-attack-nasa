@@ -1,27 +1,40 @@
 import { useState, type FormEvent } from 'react'
+import { Aviso } from '@/components/Aviso'
+import { Selector } from '@/components/Selector'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 import type { FieldCampaign } from '../types/api'
 import type { RegistroGuardado } from '../services/gestionClient'
-import type { CampoFormulario, DefinicionRegistro } from './definiciones'
+import type { CampoFormulario, DefinicionRegistro, Opcion, ValoresFormulario as Valores } from './definiciones'
 import { etiquetaCampana } from './campanas'
-
-type Valores = Record<string, string | boolean>
+import { hoyIso } from '../utils/formatters'
 
 interface Props {
   definicion: DefinicionRegistro
   campanas: FieldCampaign[]
   /** Si viene, el formulario edita ese registro; si no, crea uno nuevo. */
   registro?: RegistroGuardado | null
+  /** El último cargado, para arrancar con los campos que se recuerdan. */
+  ultimo?: RegistroGuardado | null
   onGuardar: (datos: Record<string, unknown>) => Promise<void>
   onCancelar: () => void
 }
 
-function valorInicial(campo: CampoFormulario, registro?: RegistroGuardado | null): string | boolean {
+function valorInicial(campo: CampoFormulario, registro?: RegistroGuardado | null, ultimo?: RegistroGuardado | null): string | boolean {
   const guardado = registro?.[campo.clave]
   if (campo.tipo === 'siNo') return typeof guardado === 'boolean' ? guardado : Boolean(campo.inicial)
   if (guardado !== null && guardado !== undefined) return String(guardado)
   if (registro) return ''
-  if (campo.tipo === 'fecha') return new Date().toISOString().slice(0, 10)
+  if (campo.tipo === 'fecha') return hoyIso()
+  if (campo.recordar && typeof ultimo?.[campo.clave] === 'string') return String(ultimo[campo.clave])
   return typeof campo.inicial === 'string' ? campo.inicial : ''
+}
+
+/** Un valor guardado que no está en la lista (de una importación) se sigue viendo y se puede conservar. */
+function opcionesCon(opciones: Opcion[], valor: string): Opcion[] {
+  return !valor || opciones.some((o) => o.valor === valor) ? opciones : [...opciones, { valor, etiqueta: valor }]
 }
 
 /** Acepta coma decimal y punto de miles ("1.234,5") o punto decimal ("12.5"). */
@@ -72,27 +85,29 @@ function aDatos(campos: CampoFormulario[], valores: Valores, iniciales: Valores 
   return datos
 }
 
-export function FormularioRegistro({ definicion, campanas, registro, onGuardar, onCancelar }: Props) {
+export function FormularioRegistro({ definicion, campanas, registro, ultimo, onGuardar, onCancelar }: Props) {
   const [iniciales] = useState<Valores>(() =>
-    Object.fromEntries(definicion.campos.map((c) => [c.clave, valorInicial(c, registro)]))
+    Object.fromEntries(definicion.campos.map((c) => [c.clave, valorInicial(c, registro, ultimo)]))
   )
-  const [valores, setValores] = useState<Valores>(iniciales)
+  const ajustar = definicion.ajustar ?? ((v: Valores) => v)
+  const [valores, setValores] = useState<Valores>(() => ajustar(iniciales))
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const editando = Boolean(registro)
 
-  const cambiar = (clave: string, valor: string | boolean) => setValores((v) => ({ ...v, [clave]: valor }))
+  const cambiar = (clave: string, valor: string | boolean) => setValores((v) => ajustar({ ...v, [clave]: valor }))
+  const campos = definicion.campos.map((c) => (c.segun ? { ...c, ...c.segun(valores) } : c))
 
   const enviar = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    for (const campo of definicion.campos) {
+    for (const campo of campos) {
       const problema = validar(campo, valores[campo.clave])
       if (problema) {
         setError(problema)
         return
       }
     }
-    const datos = aDatos(definicion.campos, valores, editando ? iniciales : null)
+    const datos = aDatos(campos, valores, editando ? iniciales : null)
     if (editando && Object.keys(datos).length === 0) {
       onCancelar()
       return
@@ -108,74 +123,81 @@ export function FormularioRegistro({ definicion, campanas, registro, onGuardar, 
   }
 
   return (
-    <form className="gestion-form" onSubmit={enviar} noValidate>
-      <p className="gestion-form-titulo">
-        {editando ? `Editar ${definicion.singular}` : `Agregar ${definicion.singular}`}
-      </p>
-      <div className="gestion-form-grid">
-        {definicion.campos.map((campo) => {
+    <form className="flex flex-col gap-5" onSubmit={enviar} noValidate>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {campos.map((campo) => {
           const id = `campo-${definicion.ruta}-${campo.clave}`
+          const idAyuda = campo.ayuda ? `${id}-ayuda` : undefined
           const valor = valores[campo.clave]
-          const ancho = campo.tipo === 'textoLargo' ? 'gestion-campo ancho-completo' : 'gestion-campo'
           return (
-            <div key={campo.clave} className={ancho}>
+            <div
+              key={campo.clave}
+              className={cn('flex flex-col gap-1.5', campo.tipo === 'textoLargo' && 'sm:col-span-2', campo.tipo === 'siNo' && 'justify-center')}
+            >
               {campo.tipo === 'siNo' ? (
-                <label className="gestion-check" htmlFor={id}>
-                  <input id={id} type="checkbox" checked={Boolean(valor)} onChange={(e) => cambiar(campo.clave, e.target.checked)} />
-                  <span>{campo.etiqueta}</span>
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium pointer-coarse:min-h-11" htmlFor={id}>
+                  <Checkbox id={id} checked={Boolean(valor)} onCheckedChange={(v) => cambiar(campo.clave, v === true)} />
+                  {campo.etiqueta}
                 </label>
               ) : (
                 <>
-                  <label htmlFor={id}>
+                  <label className="text-sm font-medium" htmlFor={id}>
                     {campo.etiqueta}
                     {campo.unidad ? ` (${campo.unidad})` : ''}
                     {campo.requerido ? ' *' : ''}
                   </label>
                   {campo.tipo === 'opciones' || campo.tipo === 'campana' ? (
-                    <select id={id} value={String(valor)} onChange={(e) => cambiar(campo.clave, e.target.value)}>
-                      {(!campo.requerido || campo.tipo === 'campana') && <option value="">Sin especificar</option>}
-                      {campo.tipo === 'campana'
-                        ? campanas.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {etiquetaCampana(c)}
-                            </option>
-                          ))
-                        : campo.opciones?.map((o) => (
-                            <option key={o.valor} value={o.valor}>
-                              {o.etiqueta}
-                            </option>
-                          ))}
-                    </select>
+                    <Selector
+                      id={id}
+                      valor={String(valor)}
+                      onCambiar={(v) => cambiar(campo.clave, v)}
+                      vacio={!campo.requerido || campo.tipo === 'campana' ? 'Sin especificar' : undefined}
+                      grupos={[
+                        {
+                          opciones:
+                            campo.tipo === 'campana'
+                              ? campanas.map((c) => ({ valor: c.id, etiqueta: etiquetaCampana(c) }))
+                              : opcionesCon(campo.opciones ?? [], String(valor)),
+                        },
+                      ]}
+                    />
                   ) : campo.tipo === 'textoLargo' ? (
-                    <textarea id={id} rows={2} value={String(valor)} onChange={(e) => cambiar(campo.clave, e.target.value)} />
+                    <textarea
+                      id={id}
+                      rows={2}
+                      value={String(valor)}
+                      onChange={(e) => cambiar(campo.clave, e.target.value)}
+                      className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    />
                   ) : (
-                    <input
+                    <Input
                       id={id}
                       type={campo.tipo === 'fecha' ? 'date' : 'text'}
                       inputMode={campo.tipo === 'numero' ? 'decimal' : undefined}
+                      aria-describedby={idAyuda}
                       value={String(valor)}
                       onChange={(e) => cambiar(campo.clave, e.target.value)}
                     />
                   )}
                 </>
               )}
-              {campo.ayuda && <span className="gestion-ayuda">{campo.ayuda}</span>}
+              {campo.ayuda && (
+                <span id={idAyuda} className="text-xs text-muted-foreground">
+                  {campo.ayuda}
+                </span>
+              )}
             </div>
           )
         })}
       </div>
-      {error && (
-        <p className="gestion-error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="gestion-form-acciones">
-        <button type="button" className="gestion-btn-secundario" onClick={onCancelar} disabled={guardando}>
+      {error && <Aviso tono="error">{error}</Aviso>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onCancelar} disabled={guardando}>
           Cancelar
-        </button>
-        <button type="submit" className="gestion-btn-primario" disabled={guardando}>
-          {guardando ? 'Guardando...' : 'Guardar'}
-        </button>
+        </Button>
+        <Button type="submit" variant="action" disabled={guardando}>
+          {guardando ? 'Guardando…' : 'Guardar'}
+        </Button>
       </div>
     </form>
   )

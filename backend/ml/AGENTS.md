@@ -51,7 +51,9 @@ python -m ml.magyp --tendencias                              # regenera data/ten
 - **Monotonía:** más días de calor o de helada nunca suben el puntaje. No la saques.
 - **Validación:** siempre agrupada por campaña (dejar una campaña afuera). Las filas de un mismo año están correlacionadas entre departamentos: la unidad independiente es la **campaña**, no la fila.
 - **Distribución predictiva:** el rango y la probabilidad de año malo salen del error real fuera de muestra (`calibracion.py`), no del P10 de los análogos. Un cultivo publica `prob_anio_malo` solo si le gana a la frecuencia típica fuera de muestra; si no, `null` y `anticipa_diferencias = false`.
-- **Puntaje final:** `w_clima · S_hidroclimatico + w_suelo · S_suelo`, con pesos por `objetivo_productor`: resiliencia 0,75/0,25, equilibrio 0,5/0,5, conservación 0,3/0,7.
+- **Puntaje final:** `w_clima · S_hidroclimatico + w_suelo · S_suelo`, con los pesos de cada enfoque: resiliencia 0,75/0,25, equilibrio 0,5/0,5, conservación 0,3/0,7.
+  - El usuario no elige un enfoque: se calculan los tres a la vez (`puntaje_por_objetivo` por cultivo, `analisis_objetivos` con el ganador de cada uno y `resumen_objetivos`). `score_final`, el ranking y la recomendación principal son los de equilibrio.
+  - `objetivo_productor` en el request está obsoleto y se ignora. El enfoque de mayor ganancia llega con el margen bruto de ML-28.
   - Con `GWETROOT` < 45 % se resta hasta 10 puntos por la demanda hídrica del cultivo.
   - Los cultivos no sembrables (lote ocupado o fuera de ventana) van al final del ranking y nunca se recomiendan.
 - **Umbrales de riesgo** (`predictor.py`): crítico < 40, alto 40–45, medio 45–50, bajo ≥ 50.

@@ -1,4 +1,5 @@
-import type { RutaRegistro } from '../services/gestionClient'
+import type { RegistroGuardado, RutaRegistro } from '../services/gestionClient'
+import { finDeMes, formatHumanDate, formatMesAnio, hoyIso, ultimosMeses } from '../utils/formatters'
 
 /**
  * Definición de cada tipo de dato del lote: de acá salen el formulario y la tabla genéricos.
@@ -12,6 +13,8 @@ export interface Opcion {
 
 export type TipoCampo = 'fecha' | 'numero' | 'texto' | 'textoLargo' | 'opciones' | 'siNo' | 'campana'
 
+export type ValoresFormulario = Record<string, string | boolean>
+
 export interface CampoFormulario {
   clave: string
   etiqueta: string
@@ -24,6 +27,10 @@ export interface CampoFormulario {
   ayuda?: string
   /** Valor inicial al crear. */
   inicial?: string | boolean
+  /** Al crear, arranca con el valor del último registro: quien mide por mes, sigue midiendo por mes. */
+  recordar?: boolean
+  /** Ajusta el campo según lo que ya se eligió en el formulario. */
+  segun?: (valores: ValoresFormulario) => Partial<CampoFormulario>
 }
 
 export interface ColumnaTabla {
@@ -33,6 +40,8 @@ export interface ColumnaTabla {
   formato?: 'fecha' | 'numero' | 'opcion' | 'siNo' | 'monto' | 'campana'
   unidad?: string
   opciones?: Opcion[]
+  /** Reemplaza al formato cuando el texto depende de otros datos del registro. */
+  texto?: (registro: RegistroGuardado) => string
 }
 
 export interface DefinicionRegistro {
@@ -42,6 +51,8 @@ export interface DefinicionRegistro {
   singular: string
   vacio: string
   campos: CampoFormulario[]
+  /** Acomoda los demás campos después de cada cambio. */
+  ajustar?: (valores: ValoresFormulario) => ValoresFormulario
   columnas: ColumnaTabla[]
 }
 
@@ -187,21 +198,65 @@ export const HUMEDAD: DefinicionRegistro = {
   ],
 }
 
+/** El período va en la fuente: con ella el backend distingue la lluvia de un día del total de su mes. */
+const POR_SEMANA = 'total_semanal'
+const POR_MES = 'total_mensual'
+const PERIODOS_LLUVIA: Opcion[] = [
+  { valor: 'pluviometro', etiqueta: 'Por día' },
+  { valor: POR_SEMANA, etiqueta: 'Total de la semana' },
+  { valor: POR_MES, etiqueta: 'Total del mes' },
+]
+const MESES_PARA_CARGAR = 36
+
+function fechaDeLluvia({ fuente, fecha }: ValoresFormulario): Partial<CampoFormulario> {
+  if (fuente === POR_MES) {
+    const meses = ultimosMeses(MESES_PARA_CARGAR)
+    // Al editar un total más viejo que la lista, su mes tiene que seguir disponible.
+    if (typeof fecha === 'string' && fecha && !meses.includes(fecha)) meses.push(fecha)
+    return {
+      etiqueta: 'Mes',
+      tipo: 'opciones',
+      opciones: meses.map((m) => ({ valor: m, etiqueta: formatMesAnio(m.slice(0, 7)) })),
+      ayuda: 'Si ya cargó el total de ese mes, se reemplaza.',
+    }
+  }
+  if (fuente === POR_SEMANA) {
+    return { etiqueta: 'Último día de la semana', ayuda: 'Cuenta los 7 días que terminan en esa fecha. Si ya cargó esa semana, se reemplaza.' }
+  }
+  return { ayuda: 'Si ya cargó una lluvia ese día, se reemplaza.' }
+}
+
 export const LLUVIAS: DefinicionRegistro = {
   ruta: 'lluvias',
-  titulo: 'Lluvias registradas',
+  titulo: 'Lluvias cargadas',
   singular: 'lluvia',
-  vacio: 'No hay lluvias registradas. Cargue las del pluviómetro del campo.',
+  vacio: 'No hay lluvias cargadas. Puede cargar lo que midió por día, por semana o por mes.',
   campos: [
-    FECHA,
+    { clave: 'fuente', etiqueta: 'Cómo la midió', tipo: 'opciones', requerido: true, opciones: PERIODOS_LLUVIA, inicial: 'pluviometro', recordar: true },
+    { ...FECHA, segun: fechaDeLluvia },
     { clave: 'mm', etiqueta: 'Lluvia', tipo: 'numero', unidad: 'mm', requerido: true, min: 0, max: 500 },
-    { clave: 'fuente', etiqueta: 'Fuente', tipo: 'texto', inicial: 'pluviometro', ayuda: 'Si ya hay una lluvia ese día de esa fuente, se reemplaza.' },
     NOTAS,
   ],
+  ajustar: (valores) => {
+    const fecha = String(valores.fecha)
+    if (!fecha) return valores
+    if (valores.fuente === POR_MES) return { ...valores, fecha: finDeMes(fecha) }
+    // Al volver de «mes» queda el cierre del mes, que puede no haber llegado.
+    return fecha > hoyIso() ? { ...valores, fecha: hoyIso() } : valores
+  },
   columnas: [
-    { clave: 'fecha', etiqueta: 'Fecha', formato: 'fecha' },
+    {
+      clave: 'fecha',
+      etiqueta: 'Fecha',
+      formato: 'fecha',
+      texto: (r) => {
+        if (r.fuente === POR_MES) return formatMesAnio(r.fecha.slice(0, 7))
+        if (r.fuente === POR_SEMANA) return `Semana al ${formatHumanDate(r.fecha)}`
+        return formatHumanDate(r.fecha)
+      },
+    },
     { clave: 'mm', etiqueta: 'Lluvia', formato: 'numero', unidad: 'mm' },
-    { clave: 'fuente', etiqueta: 'Fuente' },
+    { clave: 'fuente', etiqueta: 'Medición', formato: 'opcion', opciones: PERIODOS_LLUVIA },
   ],
 }
 

@@ -123,6 +123,16 @@ def test_misma_lluvia_no_se_duplica_y_actualiza_el_valor(cliente):
     assert len(cliente.db["lluvias"]) == 2
 
 
+def test_total_del_mes_se_reemplaza_y_no_pisa_la_lluvia_del_dia(cliente):
+    url = f"{BASE}/lluvias"
+    assert cliente.post(url, json={"fecha": "2026-01-31", "mm": 12}).status_code == 201
+    total = cliente.post(url, json={"fecha": "2026-01-10", "mm": 90, "fuente": "Mensual"})
+    assert total.status_code == 201
+    assert (total.json()["fecha"], total.json()["fuente"]) == ("2026-01-31", "total_mensual")
+    assert cliente.post(url, json={"fecha": "2026-01-20", "mm": 95, "fuente": "total_mensual"}).status_code == 200
+    assert sorted(l["mm"] for l in cliente.get(url).json()) == [12, 95]
+
+
 def test_campos_desconocidos_van_a_extra(cliente):
     r = cliente.post(f"{BASE}/analisis-suelo", json={"fecha": "2025-08-10", "p_ppm": 12, "Boro (ppm)": 0.4})
     assert r.status_code == 201, r.text

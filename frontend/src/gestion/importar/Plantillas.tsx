@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Download } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import type { TipoImportacion } from '../../types/api'
 import { descargarPlantilla } from '../../services/gestionClient'
 import { ETIQUETAS_TIPO, TIPOS_IMPORTACION } from './etiquetas'
@@ -11,11 +13,9 @@ interface Props {
 /** Botones para bajar una plantilla .xlsx de cada tipo de dato. */
 export function Plantillas({ tipos = TIPOS_IMPORTACION }: Props) {
   const [bajando, setBajando] = useState<TipoImportacion | null>(null)
-  const [error, setError] = useState<string | null>(null)
 
   const bajar = async (tipo: TipoImportacion) => {
     setBajando(tipo)
-    setError(null)
     try {
       const blob = await descargarPlantilla(tipo)
       const url = URL.createObjectURL(blob)
@@ -25,38 +25,21 @@ export function Plantillas({ tipos = TIPOS_IMPORTACION }: Props) {
       enlace.click()
       URL.revokeObjectURL(url)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'No fue posible descargar la plantilla.')
+      toast.error(err instanceof Error ? err.message : 'No fue posible descargar la plantilla.')
     } finally {
       setBajando(null)
     }
   }
 
   return (
-    <section className="gestion-seccion" aria-label="Plantillas">
-      <h3>¿No tiene una planilla armada?</h3>
-      <p className="gestion-texto">
-        Descargue la plantilla, complétela y súbala. También puede subir el informe del laboratorio tal como lo recibió:
-        el sistema reconoce los encabezados más comunes.
-      </p>
-      <div className="importar-plantillas">
-        {tipos.map((tipo) => (
-          <button
-            key={tipo}
-            type="button"
-            className="gestion-btn-secundario"
-            onClick={() => bajar(tipo)}
-            disabled={bajando !== null}
-          >
-            <Download size={14} aria-hidden="true" />
-            <span>{ETIQUETAS_TIPO[tipo]}</span>
-          </button>
-        ))}
-      </div>
-      {error && (
-        <p className="gestion-error" role="alert">
-          {error}
-        </p>
-      )}
-    </section>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
+      <p className="min-w-60 flex-1">¿No tiene una planilla armada? Descargue la plantilla, complétela y súbala.</p>
+      {tipos.map((tipo) => (
+        <Button key={tipo} type="button" variant="outline" size="sm" onClick={() => bajar(tipo)} disabled={bajando !== null}>
+          <Download aria-hidden="true" />
+          Plantilla de {ETIQUETAS_TIPO[tipo].toLowerCase()}
+        </Button>
+      ))}
+    </div>
   )
 }

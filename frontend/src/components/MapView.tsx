@@ -12,10 +12,6 @@ import {
   useMapEvents,
 } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import {
-  type HistoricalMetricId,
-  type VisualHistorico,
-} from '../data/historicalData'
 import { getFieldColorByIndex, THEME_COLORS } from '../theme/mapColors'
 import type {
   Coordenadas,
@@ -32,15 +28,6 @@ const OUTSIDE_PROVINCE_MESSAGE =
   'El punto está fuera de las provincias seleccionadas en la Región Pampeana.'
 
 type LatLngBoundsTuple = [[number, number], [number, number]]
-
-export interface HistoricalMapConfig {
-  active: boolean
-  year: number
-  metric: HistoricalMetricId
-  gibsDateIso: string
-  /** FRONT-39: color y textos reales del lote seleccionado para la campaña (null sin datos). */
-  visual: VisualHistorico | null
-}
 
 const VERTEX_HANDLE_ICON = L.divIcon({
   className: 'poly-vertex-handle',
@@ -71,7 +58,6 @@ interface MapViewProps {
   editingFieldId?: string | null
   isDrawingNewField: boolean
   customPolygon: [number, number][]
-  historicalMode?: HistoricalMapConfig
   selectedProvinces: string[]
   searchTarget?: SearchCameraTarget | null
   fieldFocusRequestId?: number
@@ -181,6 +167,17 @@ function MapCameraController({
   return null
 }
 
+/** Leaflet no se entera de que su contenedor cambió de tamaño (el panel lateral se abre y se cierra). */
+function AjusteDeTamano() {
+  const map = useMap()
+  useEffect(() => {
+    const observador = new ResizeObserver(() => map.invalidateSize({ animate: false }))
+    observador.observe(map.getContainer())
+    return () => observador.disconnect()
+  }, [map])
+  return null
+}
+
 function MapInteractionHandler({
   isDrawingNewField,
   onMapClick,
@@ -205,7 +202,6 @@ export function MapView({
   editingFieldId = null,
   isDrawingNewField,
   customPolygon,
-  historicalMode,
   selectedProvinces,
   searchTarget = null,
   fieldFocusRequestId = 0,
@@ -266,11 +262,9 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingFieldId])
 
-  const isHistoricalActive = Boolean(historicalMode?.active)
+
 
   // FRONT-39: solo el lote seleccionado tiene historial real (se pide al backend al abrir la pestaña).
-  const selectedCoordHistoricalVisual =
-    isHistoricalActive && historicalMode ? historicalMode.visual : null
 
   const commitPolygonPoints = (nextPoints: [number, number][]) => {
     const centroid =
@@ -345,12 +339,12 @@ export function MapView({
       : undefined
 
   return (
-    <div className="map-wrapper">
+    <div className="size-full">
       {/* VISOR SATELITAL LEAFLET */}
       <MapContainer
         center={[selectedCoords.lat, selectedCoords.lon]}
         zoom={13}
-        className="leaflet-map-container"
+        className="z-[1] size-full"
         zoomControl={false}
         attributionControl={false}
       >
@@ -362,6 +356,7 @@ export function MapView({
           searchRequestId={searchTarget?.requestId ?? 0}
           fieldFocusRequestId={fieldFocusRequestId}
         />
+        <AjusteDeTamano />
         <MapInteractionHandler
           isDrawingNewField={isDrawingNewField}
           onMapClick={handleInteractiveMapClick}
@@ -398,36 +393,20 @@ export function MapView({
         {userFields.map((field, idx) => {
           if (field.id === editingFieldId) return null
           const isSelected = !isDrawingNewField && field.id === selectedFieldId
+          // Al dibujar, un clic sobre un lote vecino marca una esquina. Leaflet solo lee `interactive` al
+          // crear la capa: por eso también cambia la key.
+          const clave = `${field.id}-${isDrawingNewField ? 'fijo' : 'activo'}`
           const { hex: fieldColor } = getFieldColorByIndex(idx)
 
-          const histVisual =
-            isHistoricalActive && historicalMode && isSelected ? historicalMode.visual : null
-
-          const strokeColor = histVisual
-            ? isSelected
-              ? THEME_COLORS.bg
-              : histVisual.strokeColor
-            : fieldColor
-
-          const fillColor = histVisual ? histVisual.fillColor : fieldColor
-
-          const fillOpacity = histVisual
-            ? isSelected
-              ? 0.58
-              : 0.36
-            : isSelected
-              ? 0.65
-              : 0.24
+          const fillOpacity = isSelected ? 0.65 : 0.24
 
           const tooltipContent = (
             <Tooltip sticky direction="top">
-              <div className="map-tooltip-title">{field.nombre}</div>
-              <div className="map-tooltip-sub">
-                {histVisual
-                  ? histVisual.detailText
-                  : field.hectareas !== null
-                    ? `${Math.round(field.hectareas)} ha`
-                    : `${field.lat.toFixed(3)}, ${field.lon.toFixed(3)}`}
+              <div className="text-sm font-semibold text-primary">{field.nombre}</div>
+              <div className="text-xs text-foreground tabular-nums">
+                {field.hectareas !== null
+                  ? `${Math.round(field.hectareas)} ha`
+                  : `${field.lat.toFixed(3)}, ${field.lon.toFixed(3)}`}
               </div>
             </Tooltip>
           )
@@ -435,12 +414,13 @@ export function MapView({
           if (field.polygon && field.polygon.length >= 3) {
             return (
               <Polygon
-                key={field.id}
+                key={clave}
+                interactive={!isDrawingNewField}
                 positions={field.polygon}
                 pathOptions={{
-                  color: strokeColor,
+                  color: fieldColor,
                   weight: isSelected ? 3.5 : 2,
-                  fillColor,
+                  fillColor: fieldColor,
                   fillOpacity,
                 }}
                 eventHandlers={{
@@ -454,13 +434,14 @@ export function MapView({
 
           return (
             <CircleMarker
-              key={field.id}
+              key={clave}
+              interactive={!isDrawingNewField}
               center={[field.lat, field.lon]}
               radius={isSelected ? 10 : 7}
               pathOptions={{
-                color: strokeColor,
+                color: fieldColor,
                 weight: isSelected ? 3 : 2,
-                fillColor,
+                fillColor: fieldColor,
                 fillOpacity: 0.75,
               }}
               eventHandlers={{
@@ -585,36 +566,11 @@ export function MapView({
             }}
           >
             <Tooltip permanent direction="top" offset={[0, -8]}>
-              <span className="map-point-label">{searchTarget.label}</span>
+              <span className="text-xs font-semibold text-foreground">{searchTarget.label}</span>
             </Tooltip>
           </CircleMarker>
         )}
 
-        {/* 7. Marcador de la Ubicación del Lote (muestra el dato del año en vivo en modo histórico) */}
-        <CircleMarker
-          center={[selectedCoords.lat, selectedCoords.lon]}
-          radius={8}
-          pathOptions={{
-            color: THEME_COLORS.bg,
-            weight: 3,
-            fillColor: selectedCoordHistoricalVisual
-              ? selectedCoordHistoricalVisual.fillColor
-              : THEME_COLORS.primary,
-            fillOpacity: 1,
-          }}
-        >
-          <Tooltip
-            permanent
-            direction="right"
-            offset={[10, 0]}
-          >
-            <span className="map-point-label">
-              {selectedCoordHistoricalVisual
-                ? selectedCoordHistoricalVisual.badgeText
-                : `Ubicación del lote (${selectedCoords.lat.toFixed(3)}, ${selectedCoords.lon.toFixed(3)})`}
-            </span>
-          </Tooltip>
-        </CircleMarker>
       </MapContainer>
     </div>
   )

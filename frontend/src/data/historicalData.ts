@@ -3,11 +3,10 @@
  *
  * Antes este archivo generaba una serie inventada (rotaciones escritas a mano y clima con factores
  * fijos). Ahora solo define las métricas de la pestaña y funciones puras que traducen los datos
- * reales a textos y colores para el panel y el mapa.
+ * reales a textos para el panel.
  */
 
-import { THEME_COLORS } from '../theme/mapColors'
-import type { CampanaHistorial, GibsLayerId, HistorialResponse } from '../types/api'
+import type { HistorialResponse } from '../types/api'
 
 export type HistoricalMetricId = 'cultivos' | 'lluvias' | 'suelo'
 
@@ -15,7 +14,6 @@ export interface HistoricalMetricMeta {
   id: HistoricalMetricId
   label: string
   helperText: string
-  suggestedGibsLayer: GibsLayerId
 }
 
 export const HISTORICAL_METRICS: HistoricalMetricMeta[] = [
@@ -24,21 +22,18 @@ export const HISTORICAL_METRICS: HistoricalMetricMeta[] = [
     label: 'Cosechas del lote y rinde de la zona',
     helperText:
       'Lo sembrado en este lote según sus campañas guardadas, y el rinde de la zona en cada campaña.',
-    suggestedGibsLayer: 'modis_ndvi',
   },
   {
     id: 'lluvias',
     label: 'Lluvia por campaña',
     helperText:
       'Lluvia de julio a junio en la zona, contra lo normal. Es un dato regional, no medido en el lote.',
-    suggestedGibsLayer: 'imerg_precip',
   },
   {
     id: 'suelo',
     label: 'Agua en las raíces',
     helperText:
       'Promedio de la campaña y mes más seco, contra lo normal.',
-    suggestedGibsLayer: 'smap_root_zone',
   },
 ]
 
@@ -89,24 +84,6 @@ export function campanaInicial(h: HistorialResponse | null): number | null {
   return (completas[completas.length - 1] ?? h.campanas[h.campanas.length - 1]).anio
 }
 
-/**
- * Fecha de la imagen satelital (NASA GIBS) de una campaña: 15 de enero, en pleno verano. Para la
- * campaña en curso, a lo sumo 7 días atrás (las imágenes llegan con atraso).
- */
-export function fechaGibsCampana(anio: number, hoy: Date = new Date()): string {
-  const enero = new Date(Date.UTC(anio + 1, 0, 15))
-  const tope = new Date(Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 7))
-  const fecha = enero > tope ? tope : enero
-  return fecha.toISOString().slice(0, 10)
-}
-
-export interface VisualHistorico {
-  fillColor: string
-  strokeColor: string
-  badgeText: string
-  detailText: string
-}
-
 const NOMBRES_MAGYP: Record<string, string> = {
   trigo: 'Trigo',
   cebada: 'Cebada',
@@ -119,55 +96,4 @@ const NOMBRES_MAGYP: Record<string, string> = {
 
 export function nombreCultivoMagyp(cultivo: string): string {
   return NOMBRES_MAGYP[cultivo] ?? cultivo
-}
-
-/** Color y textos del lote seleccionado en el mapa para la campaña y la métrica elegidas. */
-export function visualHistorico(
-  c: CampanaHistorial | null,
-  metric: HistoricalMetricId,
-  nombreCultivo: (id: string) => string
-): VisualHistorico | null {
-  if (!c) return null
-  switch (metric) {
-    case 'lluvias': {
-      const nivel = nivelLluvia(c.lluvia_vs_normal_pct)
-      const fillColor =
-        nivel === 'muy_seca' || nivel === 'seca'
-          ? THEME_COLORS.heatSoil
-          : nivel === 'humeda' || nivel === 'muy_humeda'
-            ? THEME_COLORS.waterRainDark
-            : THEME_COLORS.waterRain
-      const desvio = textoDesvio(c.lluvia_vs_normal_pct)
-      return {
-        fillColor,
-        strokeColor: THEME_COLORS.waterRainDark,
-        badgeText: `${c.etiqueta}: ${c.lluvia_mm ?? '—'} mm${desvio ? ` (${desvio})` : ''}`,
-        detailText: nivel ? TEXTO_NIVEL_LLUVIA[nivel] : 'Campaña en curso',
-      }
-    }
-    case 'suelo': {
-      const seco = c.agua_raices_mes_mas_seco_pct
-      const normal = c.agua_raices_mes_mas_seco_normal_pct
-      const bache = seco != null && normal != null ? seco - normal : 0
-      return {
-        fillColor: bache <= -8 ? THEME_COLORS.heatSoil : bache <= -3 ? THEME_COLORS.goldYellow : THEME_COLORS.waterRain,
-        strokeColor: THEME_COLORS.earthBrown,
-        badgeText: `${c.etiqueta}: ${c.agua_raices_promedio_pct ?? '—'}% agua en raíces`,
-        detailText: c.mes_mas_seco
-          ? `Mes más seco: ${nombreMes(c.mes_mas_seco)} (${seco}% contra ${normal}% normal)`
-          : 'Sin dato de humedad',
-      }
-    }
-    case 'cultivos':
-    default: {
-      const cosechas = c.cosechas_lote
-      const texto = cosechas.length > 0 ? cosechas.map((x) => nombreCultivo(x.cultivo)).join(' → ') : 'Sin registro'
-      return {
-        fillColor: cosechas.length > 0 ? THEME_COLORS.primary : THEME_COLORS.earthBrown,
-        strokeColor: THEME_COLORS.primaryDark,
-        badgeText: `${c.etiqueta}: ${texto}`,
-        detailText: cosechas.length > 0 ? 'Campañas guardadas del lote' : 'No hay campañas guardadas para esta campaña',
-      }
-    }
-  }
 }

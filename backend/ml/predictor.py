@@ -6,8 +6,9 @@ Implementa ``AgroPredictor`` (motor de recomendación, ver backend/ml/AGENTS.md)
    independientes en la UI pero preservando la consistencia física del vector X.
 3. Ejecuta inferencia en batch de ``S_hidroclimatico`` (Pilar 1, clippeado a [0, 100]).
 4. Fusiona ``S_hidroclimatico`` con ``S_suelo`` (Pilar 2, de ``rotation_matrix.py``)
-   usando pesos dinámicos según ``objetivo_productor`` y penalización no lineal por
-   factor limitante crítico (< 35 pts, Ley del Mínimo de Liebig).
+   con los pesos de cada enfoque (resistir el clima, equilibrio, cuidar el suelo) y
+   penalización no lineal por factor limitante crítico (< 35 pts, Ley del Mínimo de Liebig).
+   Calcula los tres a la vez; la recomendación principal es la de equilibrio.
 5. Clasifica el ``riesgo`` (``bajo`` | ``medio`` | ``alto`` | ``critico``) con los umbrales de ML-8.
 6. Detecta hasta 6 anomalías físicas en curso basadas en evidencia satelital.
 7. Genera los Top 3 ``factores_clave_ml`` (usando ``feature_baselines`` por campaña +
@@ -159,12 +160,19 @@ CAMPOS_DISTRIBUCION_PREDICTIVA: tuple[str, ...] = (
     "puntaje_anio_bueno",
 )
 
-# Pesos de la fórmula dinámica por objetivo_productor (ver backend/ml/AGENTS.md)
+# Pesos (clima, suelo) de cada enfoque (ver backend/ml/AGENTS.md). El usuario no elige uno: la
+# respuesta analiza los tres y la recomendación principal es la de equilibrio.
 OBJECTIVE_WEIGHTS: dict[str, tuple[float, float]] = {
     "resiliencia_hidroclimatica": (0.75, 0.25),
     "conservacion_suelo": (0.30, 0.70),
     "equilibrio": (0.50, 0.50),
 }
+OBJETIVOS_ANALIZADOS: tuple[ProducerObjective, ...] = (
+    "resiliencia_hidroclimatica",
+    "equilibrio",
+    "conservacion_suelo",
+)
+OBJETIVO_RECOMENDACION: ProducerObjective = "equilibrio"
 
 # Umbral y factor de penalización por cuello de botella (Opción B - Ley del Mínimo)
 LIMITING_PILLAR_THRESHOLD = 35.0
@@ -333,6 +341,122 @@ def compute_hybrid_final_score(
         penalty = min(LIMITING_PILLAR_MAX_PENALTY, deficit * LIMITING_PILLAR_PENALTY_SLOPE)
 
     return round(_clamp(linear_score - penalty, 0.0, 100.0), 1)
+
+
+def compute_scores_by_objective(s_hidroclimatico: float, s_suelo: float) -> dict[str, float]:
+    """Puntaje final del cultivo con los pesos de cada enfoque, en el orden de ``OBJETIVOS_ANALIZADOS``."""
+    return {
+        objetivo: compute_hybrid_final_score(s_hidroclimatico, s_suelo, objetivo)
+        for objetivo in OBJETIVOS_ANALIZADOS
+    }
+
+
+def _clave_orden(item: Mapping[str, Any], objetivo: str) -> tuple[float, float, float]:
+    # Mismo desempate que el ranking: puntaje, después clima, después suelo.
+    return (
+        item["puntaje_por_objetivo"][objetivo],
+        item["sub_scores"]["hidroclimatico"],
+        item["sub_scores"]["suelo"],
+    )
+
+
+def elegir_por_objetivo(ranking: Sequence[Mapping[str, Any]], objetivo: str) -> Mapping[str, Any]:
+    """Mejor cultivo con los pesos de ``objetivo``; los no sembrables solo si no hay otro."""
+    sembrables = [item for item in ranking if item["motivo_no_sembrable"] is None]
+    return max(sembrables or ranking, key=lambda item: _clave_orden(item, objetivo))
+
+
+def build_objectives_analysis(
+    ranking: Sequence[Mapping[str, Any]],
+    cultivo_recomendado: str,
+    rinde_por_cultivo: Mapping[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Ganador de cada enfoque (resistir el clima, equilibrio, cuidar el suelo)."""
+    analisis: list[dict[str, Any]] = []
+    for objetivo in OBJETIVOS_ANALIZADOS:
+        item = elegir_por_objetivo(ranking, objetivo)
+        cultivo = item["cultivo"]
+        analisis.append(
+            {
+                "objetivo": objetivo,
+                "cultivo": cultivo,
+                "score_final": item["puntaje_por_objetivo"][objetivo],
+                "riesgo": item["riesgo"],
+                "rinde_kg_ha": (rinde_por_cultivo or {}).get(cultivo),
+                "es_recomendado": cultivo == cultivo_recomendado,
+            }
+        )
+    return analisis
+
+
+def _pct(prob: float) -> str:
+    return f"{round(prob * 100)} %"
+
+
+def _frase_resiliencia(cultivo: str, recomendado: str, datos: Mapping[str, Mapping[str, Any]]) -> str:
+    alt, rec = datos[cultivo], datos[recomendado]
+    frase = f"Si prioriza la seguridad frente a sequía, conviene {crop_prose_name(cultivo)}"
+    if alt.get("prob_anio_malo") is not None and rec.get("prob_anio_malo") is not None:
+        frase += (
+            f": tiene menos riesgo de año malo ({_pct(alt['prob_anio_malo'])} contra "
+            f"{_pct(rec['prob_anio_malo'])})"
+        )
+    else:
+        frase += ": responde mejor al agua y al clima esperados"
+    meses_extra = alt["meses_suelo_desnudo"] - rec["meses_suelo_desnudo"]
+    if meses_extra > 0:
+        frase += f", pero deja {meses_extra} {'mes' if meses_extra == 1 else 'meses'} más de suelo desnudo"
+    elif alt["sub_scores"]["suelo"] < rec["sub_scores"]["suelo"]:
+        frase += ", pero aporta menos al suelo"
+    return f"{frase}."
+
+
+def _frase_conservacion(cultivo: str, recomendado: str, datos: Mapping[str, Mapping[str, Any]]) -> str:
+    alt, rec = datos[cultivo], datos[recomendado]
+    frase = f"Si prioriza la conservación del suelo, conviene {crop_prose_name(cultivo)}"
+    meses_menos = rec["meses_suelo_desnudo"] - alt["meses_suelo_desnudo"]
+    if meses_menos > 0:
+        frase += f": deja {meses_menos} {'mes' if meses_menos == 1 else 'meses'} menos de suelo desnudo"
+    else:
+        frase += ": aporta más al suelo"
+    if (
+        alt.get("prob_anio_malo") is not None
+        and rec.get("prob_anio_malo") is not None
+        and alt["prob_anio_malo"] > rec["prob_anio_malo"]
+    ):
+        frase += (
+            f", con más riesgo de año malo ({_pct(alt['prob_anio_malo'])} contra "
+            f"{_pct(rec['prob_anio_malo'])})"
+        )
+    elif alt["sub_scores"]["hidroclimatico"] < rec["sub_scores"]["hidroclimatico"]:
+        frase += ", aunque responde peor al agua y al clima esperados"
+    return f"{frase}."
+
+
+def build_objectives_summary(
+    analisis: Sequence[Mapping[str, Any]],
+    datos_por_cultivo: Mapping[str, Mapping[str, Any]],
+) -> str:
+    """Resumen en lenguaje de productor de qué se gana y qué se resigna con cada enfoque.
+
+    ``datos_por_cultivo`` necesita ``sub_scores`` y ``meses_suelo_desnudo``; ``prob_anio_malo``
+    es opcional (solo los cultivos que anticipan diferencias entre años la publican).
+    """
+    por_objetivo = {a["objetivo"]: a["cultivo"] for a in analisis}
+    recomendado = por_objetivo[OBJETIVO_RECOMENDACION]
+    if len(set(por_objetivo.values())) == 1:
+        return (
+            f"{crop_prose_name(recomendado)} conviene en los tres enfoques: la elección no cambia "
+            "si prioriza el clima, el suelo o los dos por igual."
+        )
+    oraciones = [f"Con igual peso para clima y suelo, conviene {crop_prose_name(recomendado)}."]
+    resiliencia = por_objetivo["resiliencia_hidroclimatica"]
+    if resiliencia != recomendado:
+        oraciones.append(_frase_resiliencia(resiliencia, recomendado, datos_por_cultivo))
+    conservacion = por_objetivo["conservacion_suelo"]
+    if conservacion != recomendado:
+        oraciones.append(_frase_conservacion(conservacion, recomendado, datos_por_cultivo))
+    return " ".join(oraciones)
 
 
 def classify_crop_risk(s_hidroclimatico: float, s_suelo: float) -> CropRiskLevel:
@@ -1447,7 +1571,6 @@ class AgroPredictor:
         features: dict[str, float],
         campana: Campaign = "verano",
         cultivo_anterior: str | None = "soja_primera",
-        objetivo_productor: ProducerObjective = "equilibrio",
         carbono_organico_g_kg: float | None = 18.4,
         phh2o: float | None = None,
         arena_pct: float | None = None,
@@ -1544,11 +1667,8 @@ class AgroPredictor:
 
         for crop_id, s_hidro in hydro_scores.items():
             s_suelo = round(float(soil_evals[crop_id].s_suelo), 1)
-            score_final = compute_hybrid_final_score(
-                s_hidroclimatico=s_hidro,
-                s_suelo=s_suelo,
-                objetivo_productor=objetivo_productor,
-            )
+            puntaje_por_objetivo = compute_scores_by_objective(s_hidro, s_suelo)
+            score_final = puntaje_por_objetivo[OBJETIVO_RECOMENDACION]
             riesgo = classify_crop_risk(s_hidroclimatico=s_hidro, s_suelo=s_suelo)
             if ensemble is not None:
                 riesgo = escalate_risk_level(riesgo, ensemble[crop_id]["p10"])
@@ -1560,6 +1680,7 @@ class AgroPredictor:
                 {
                     "cultivo": crop_id,
                     "score_final": score_final,
+                    "puntaje_por_objetivo": puntaje_por_objetivo,
                     "riesgo": riesgo,
                     "sub_scores": sub_scores_by_crop[crop_id],
                     "meses_suelo_desnudo": soil_evals[crop_id].meses_suelo_desnudo,
@@ -1644,7 +1765,7 @@ class AgroPredictor:
             strat_final = compute_hybrid_final_score(
                 s_hidroclimatico=strat_hidro,
                 s_suelo=strat.s_suelo,
-                objetivo_productor=objetivo_productor,
+                objetivo_productor=OBJETIVO_RECOMENDACION,
             )
             estrategias_enriquecidas.append(
                 {
@@ -1667,6 +1788,7 @@ class AgroPredictor:
             public_item: dict[str, Any] = {
                 "cultivo": item["cultivo"],
                 "score_final": item["score_final"],
+                "puntaje_por_objetivo": item["puntaje_por_objetivo"],
                 "riesgo": item["riesgo"],
                 "sub_scores": item["sub_scores"],  # ML-16: barras por cultivo en el front
                 "fuera_de_ventana_siembra": item["fuera_de_ventana_siembra"],
@@ -1682,6 +1804,26 @@ class AgroPredictor:
                     public_item[campo] = dist[campo]
                 public_item["rinde_kg_ha"] = dist["rinde_kg_ha"]  # ML-17
             ranking_public.append(public_item)
+
+        # Los tres enfoques a la vez: el usuario ya no elige uno.
+        analisis_objetivos = build_objectives_analysis(
+            ranking,
+            cultivo_recomendado=winner_crop,
+            rinde_por_cultivo=(
+                {c: d["rinde_kg_ha"] for c, d in ensemble.items()} if ensemble is not None else None
+            ),
+        )
+        resumen_objetivos = build_objectives_summary(
+            analisis_objetivos,
+            {
+                item["cultivo"]: {
+                    "sub_scores": item["sub_scores"],
+                    "meses_suelo_desnudo": item["meses_suelo_desnudo"],
+                    "prob_anio_malo": ensemble[item["cultivo"]]["prob_anio_malo"] if ensemble is not None else None,
+                }
+                for item in ranking
+            },
+        )
 
         recomendacion_principal: dict[str, Any] = {
             "cultivo": winner_crop,
@@ -1742,6 +1884,8 @@ class AgroPredictor:
             },
             "anomalias_detectadas": anomalias,
             "recomendacion_principal": recomendacion_principal,
+            "analisis_objetivos": analisis_objetivos,
+            "resumen_objetivos": resumen_objetivos,
             "ranking_cultivos": ranking_public,
             "validacion_local_requerida": {
                 "nota_resolucion_satelital": (
@@ -1805,7 +1949,6 @@ def run_recommendation(
     features: dict[str, float],
     campana: Campaign = "verano",
     cultivo_anterior: str | None = "soja_primera",
-    objetivo_productor: ProducerObjective = "equilibrio",
     carbono_organico_g_kg: float | None = 18.4,
     phh2o: float | None = None,
     arena_pct: float | None = None,
@@ -1828,7 +1971,6 @@ def run_recommendation(
         features=features,
         campana=campana,
         cultivo_anterior=cultivo_anterior,
-        objetivo_productor=objetivo_productor,
         carbono_organico_g_kg=carbono_organico_g_kg,
         phh2o=phh2o,
         arena_pct=arena_pct,

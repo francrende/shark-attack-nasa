@@ -1,27 +1,32 @@
-import { useCallback, useEffect, useState } from 'react'
-import { RotateCw, Undo2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Undo2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Aviso } from '@/components/Aviso'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import type { ImportacionResumen, UserField } from '../../types/api'
 import { deshacerImportacion, listarImportaciones } from '../../services/gestionClient'
 import { formatHumanDate, formatNumero } from '../../utils/formatters'
+import { TablaDatos, type ColumnaDatos } from '../TablaDatos'
 import { ETIQUETAS_TIPO, plural } from './etiquetas'
 
 interface Props {
   token: string
   lotes: UserField[]
-  /** Con lote, solo las importaciones de ese lote. */
-  fieldId: string | null
-  /** Cambia cuando hay una importación nueva, para recargar la lista. */
-  version: number
+  /** Avisa que se borraron datos importados. */
+  onDeshecha: () => void
 }
 
-export function HistorialImportaciones({ token, lotes, fieldId, version }: Props) {
+/** Todas las importaciones, también las de varios lotes: desde acá se deshace cualquiera. */
+export function HistorialImportaciones({ token, lotes, onDeshecha }: Props) {
   const [importaciones, setImportaciones] = useState<ImportacionResumen[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [aConfirmar, setAConfirmar] = useState<string | null>(null)
   const [deshaciendo, setDeshaciendo] = useState(false)
 
   const cargar = useCallback(() => {
-    listarImportaciones(token, fieldId)
+    listarImportaciones(token, null)
       .then((lista) => {
         setImportaciones(lista)
         setError(null)
@@ -29,11 +34,11 @@ export function HistorialImportaciones({ token, lotes, fieldId, version }: Props
       .catch((err: unknown) => {
         setError(err instanceof Error ? err.message : 'No fue posible cargar las importaciones.')
       })
-  }, [token, fieldId])
+  }, [token])
 
   useEffect(() => {
     cargar()
-  }, [cargar, version])
+  }, [cargar])
 
   const deshacer = async (id: string) => {
     setDeshaciendo(true)
@@ -41,92 +46,65 @@ export function HistorialImportaciones({ token, lotes, fieldId, version }: Props
       const actualizada = await deshacerImportacion(token, id)
       setImportaciones((lista) => lista?.map((i) => (i.id === id ? actualizada : i)) ?? null)
       setAConfirmar(null)
-      setError(null)
+      toast.success('Se deshizo la importación.')
+      onDeshecha()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'No fue posible deshacer la importación.')
+      toast.error(err instanceof Error ? err.message : 'No fue posible deshacer la importación.')
     } finally {
       setDeshaciendo(false)
     }
   }
 
-  const nombreLote = (id: string | null) =>
-    id ? (lotes.find((l) => l.id === id)?.nombre ?? 'Lote borrado') : 'Varios lotes'
+  const columnas = useMemo<ColumnaDatos<ImportacionResumen>[]>(() => {
+    const nombreLote = (id: string | null) =>
+      id ? (lotes.find((l) => l.id === id)?.nombre ?? 'Lote borrado') : 'Varios lotes'
+    return [
+      { id: 'archivo', titulo: 'Archivo', orden: (i) => i.archivo_nombre, celda: (i) => <span className="break-all">{i.archivo_nombre}</span> },
+      { id: 'fecha', titulo: 'Fecha', orden: (i) => i.created_at, celda: (i) => formatHumanDate(i.created_at.slice(0, 10)) },
+      { id: 'datos', titulo: 'Datos', celda: (i) => i.tipos.map((t) => ETIQUETAS_TIPO[t]).join(', ') || '—' },
+      { id: 'lote', titulo: 'Lote', orden: (i) => nombreLote(i.field_id), celda: (i) => nombreLote(i.field_id) },
+      { id: 'filas', titulo: 'Filas', numerica: true, orden: (i) => i.filas_ok, celda: (i) => formatNumero(i.filas_ok) },
+    ]
+  }, [lotes])
 
   return (
-    <section className="gestion-seccion" aria-label="Importaciones anteriores">
-      <div className="gestion-seccion-encabezado">
-        <h3>Importaciones anteriores</h3>
-        {error && (
-          <button type="button" className="gestion-btn-secundario" onClick={cargar}>
-            <RotateCw size={14} aria-hidden="true" />
-            <span>Reintentar</span>
-          </button>
-        )}
-      </div>
+    <section aria-label="Importaciones anteriores" className="flex flex-col gap-2">
+      <h3 className="font-sans text-sm font-semibold tracking-normal text-foreground">Importaciones anteriores</h3>
       {error && (
-        <p className="gestion-error" role="alert">
+        <Aviso tono="error" onReintentar={cargar}>
           {error}
-        </p>
+        </Aviso>
       )}
-      {importaciones === null && !error && (
-        <div className="gestion-skeleton" aria-hidden="true">
-          <span />
-        </div>
-      )}
-      {importaciones?.length === 0 && <p className="gestion-vacio">Todavía no importó ninguna planilla.</p>}
+      {importaciones === null && !error && <Skeleton className="h-10" />}
+      {importaciones?.length === 0 && <p className="text-sm text-muted-foreground">Todavía no importó ninguna planilla.</p>}
       {importaciones && importaciones.length > 0 && (
-        <div className="gestion-tabla-wrap">
-          <table className="gestion-tabla">
-            <thead>
-              <tr>
-                <th>Archivo</th>
-                <th>Fecha</th>
-                <th>Datos</th>
-                {!fieldId && <th>Lote</th>}
-                <th>Filas guardadas</th>
-                <th>
-                  <span className="sr-only">Acciones</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {importaciones.map((imp) => (
-                <tr key={imp.id} className={imp.estado === 'deshecha' ? 'importar-fila-deshecha' : undefined}>
-                  <td>{imp.archivo_nombre}</td>
-                  <td>{formatHumanDate(imp.created_at.slice(0, 10))}</td>
-                  <td>{imp.tipos.map((t) => ETIQUETAS_TIPO[t]).join(', ') || '—'}</td>
-                  {!fieldId && <td>{nombreLote(imp.field_id)}</td>}
-                  <td className="numero">{formatNumero(imp.filas_ok)}</td>
-                  <td className="gestion-acciones-fila">
-                    {imp.estado === 'deshecha' && <span className="gestion-etiqueta-suave">Deshecha</span>}
-                    {imp.estado === 'confirmada' && aConfirmar !== imp.id && (
-                      <button type="button" className="gestion-btn-secundario" onClick={() => setAConfirmar(imp.id)}>
-                        <Undo2 size={14} aria-hidden="true" />
-                        <span>Deshacer</span>
-                      </button>
-                    )}
-                    {imp.estado === 'confirmada' && aConfirmar === imp.id && (
-                      <>
-                        <span>¿Borrar {plural(imp.filas_ok, 'dato', 'datos')}?</span>
-                        <button
-                          type="button"
-                          className="gestion-btn-peligro"
-                          onClick={() => deshacer(imp.id)}
-                          disabled={deshaciendo}
-                        >
-                          Sí, deshacer
-                        </button>
-                        <button type="button" className="gestion-btn-secundario" onClick={() => setAConfirmar(null)}>
-                          Cancelar
-                        </button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TablaDatos
+          etiqueta="Importaciones anteriores"
+          columnas={columnas}
+          filas={importaciones}
+          idDe={(i) => i.id}
+          claseFila={(i) => (i.estado === 'deshecha' ? 'text-muted-foreground' : undefined)}
+          acciones={(i) =>
+            i.estado === 'deshecha' ? (
+              <Badge variant="suave">Deshecha</Badge>
+            ) : aConfirmar === i.id ? (
+              <>
+                <span className="text-sm font-medium">¿Borrar {plural(i.filas_ok, 'dato', 'datos')}?</span>
+                <Button type="button" variant="destructive" size="sm" onClick={() => deshacer(i.id)} disabled={deshaciendo}>
+                  Sí, deshacer
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setAConfirmar(null)}>
+                  Cancelar
+                </Button>
+              </>
+            ) : i.estado === 'confirmada' ? (
+              <Button type="button" variant="ghost" size="sm" onClick={() => setAConfirmar(i.id)}>
+                <Undo2 aria-hidden="true" />
+                Deshacer
+              </Button>
+            ) : null
+          }
+        />
       )}
     </section>
   )

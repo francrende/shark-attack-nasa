@@ -1,0 +1,60 @@
+---
+description: Cómo usar y extender los componentes de shadcn/ui en Ereia
+globs: ["**/*.tsx", "**/*.jsx", "**/*.css"]
+alwaysApply: false
+---
+
+# shadcn/ui en Ereia
+
+## Usar
+
+- Importá siempre desde `@/components/ui/*`.
+- Antes de crear un botón, modal, pestaña, select o badge, revisá `frontend/src/components/ui/`. Si ya existe, usalo.
+- Si falta un componente, agregalo desde `frontend/` con `npx shadcn@latest add <componente>`. No lo escribas a mano ni pises uno ya adaptado.
+- Combiná clases con `cn()` de `@/lib/utils`, nunca con plantillas de texto ni concatenación.
+
+```tsx
+<Button className={cn('w-full', activo && 'bg-accent')} />
+```
+
+## Extender
+
+- Una variación visual que se repite es una variante de `cva()` en el componente, no clases copiadas en cada uso.
+- `components/ui/` no lleva lógica de negocio: sin servicios, tipos de la API, textos del dominio ni nombres de cultivos.
+- Lo específico de Ereia se compone afuera, en `src/components/` o `src/gestion/`.
+
+```tsx
+// Mal: Button conoce el dominio
+<Button cultivo="soja_primera" />
+
+// Bien: el dominio se resuelve afuera
+<Button variant="action" onClick={planificar}>Planificar</Button>
+```
+
+## Colores
+
+- Solo clases con tokens semánticos: `bg-card`, `text-muted-foreground`, `border-border`.
+- Prohibidos los hex, los valores arbitrarios de color (`bg-[#4B5B2D]`) y la paleta por defecto de Tailwind (`bg-green-700`).
+- Los tokens se definen en `frontend/src/index.css` y se exponen con `@theme inline`. La paleta y su significado están en `ui-design.mdc`.
+- En shadcn/ui `accent` es el fondo de hover. El terracota de Ereia es `secondary`.
+
+## Qué usar para cada cosa
+
+| Necesidad | Componente |
+| :--- | :--- |
+| Confirmar o completar una tarea corta | `Dialog` |
+| Panel lateral en escritorio | `Sheet` |
+| Panel deslizable en celular y tablet | Drawer de `vaul` |
+| Aviso de que algo se guardó o falló | Toast de `sonner` |
+| Error que impide seguir | Mensaje en la vista, no un toast |
+| Tabla con orden o filtros | `@tanstack/react-table` con las clases del proyecto |
+| Carga de archivos | `react-dropzone` |
+
+## Convivencia con el CSS anterior
+
+`App.css` se importa en la capa `legado`, así que las utilidades de Tailwind siempre le ganan. Solo quedan ahí las pantallas sin migrar: ingreso, selección de región y ajustes.
+
+- Los estilos globales de etiquetas (`h1`, `p`, `button`) van en `@layer base`.
+- Al migrar un componente, sacale las clases viejas y borrá sus reglas del CSS en el mismo cambio, después de verificar que nadie más las usa.
+- No agregues reglas nuevas a `App.css` ni CSS fuera de una capa.
+- No uses `!important` para ganarle al CSS viejo.

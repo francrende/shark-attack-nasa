@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from services.ficha_lote import campana_en_curso, datos_faltantes, resumir_gastos, resumir_lluvias
+from services.ficha_lote import campana_en_curso, datos_faltantes, items_de_carga, resumir_gastos, resumir_lluvias
 
 HOY = date(2026, 3, 15)
 
@@ -86,3 +86,16 @@ def test_datos_faltantes(cantidades, esperado):
 def test_campana_cosechada_sin_rinde_se_pide():
     faltan = datos_faltantes({"hectareas": 100}, [{"fecha_fin": "2025-04-01", "rinde_kg_ha": None}], {})
     assert any("sin rinde" in f for f in faltan)
+
+
+def test_items_de_carga_distinguen_pendiente_de_cargado():
+    items = {i["codigo"]: i for i in items_de_carga({"hectareas": 100}, [], {"lluvias": 3})}
+    assert items["lluvias"]["completo"] and items["lluvias"]["detalle"] is None
+    assert not items["gastos"]["completo"] and items["gastos"]["detalle"]
+    assert "rindes" not in items  # sin cosechas no se pide el rinde
+
+
+def test_items_de_carga_incluyen_el_rinde_si_hubo_cosecha():
+    cosechada = {"fecha_fin": "2025-04-01", "rinde_kg_ha": 3500}
+    items = {i["codigo"]: i["completo"] for i in items_de_carga({}, [cosechada], {})}
+    assert items["rindes"] and items["campanas"] and not items["superficie"]

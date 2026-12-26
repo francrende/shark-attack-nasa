@@ -369,7 +369,7 @@ def test_rechaza_archivos_grandes_vacios_y_otros_formatos():
     with pytest.raises(ErrorLectura, match="vacío"):
         leer_archivo("vacio.csv", b"")
     with pytest.raises(ErrorLectura, match="Solo se pueden"):
-        leer_archivo("informe.pdf", b"%PDF-1.4")
+        leer_archivo("informe.docx", b"texto")
 
 
 def test_rechaza_hojas_de_mas_de_5000_filas():

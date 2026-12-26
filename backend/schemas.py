@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+from services.periodo_lluvia import FUENTE_TOTAL_MENSUAL, fin_de_mes, normalizar_fuente
 
 
 # ---------------------------------------------------------------------------
@@ -458,7 +460,18 @@ class MedicionHumedadCreate(_RegistroLoteBase, _ConProfundidad):
 
 class LluviaCreate(_RegistroLoteBase):
     mm: float = Field(ge=0, le=500)
-    fuente: str = Field(default="pluviometro", min_length=1, max_length=60)
+    # Período medido: "total_semanal" (los 7 días que terminan en la fecha), "total_mensual" (el mes
+    # de la fecha) o cualquier otra fuente, que vale por un día.
+    fuente: Annotated[str, BeforeValidator(normalizar_fuente)] = Field(
+        default="pluviometro", min_length=1, max_length=60
+    )
+
+    @model_validator(mode="after")
+    def _mes_con_fecha_de_cierre(self):
+        # Misma fecha para todo el mes: cargar de nuevo el total lo reemplaza en vez de duplicarlo.
+        if self.fuente == FUENTE_TOTAL_MENSUAL and self.fecha is not None:
+            self.fecha = fin_de_mes(self.fecha)
+        return self
 
 
 class GastoCreate(_RegistroLoteBase):
@@ -553,7 +566,13 @@ class SimulateRequest(_Estricto):
     coordenadas: Coordenadas
     campana: Campana
     cultivo_anterior: str | None = None
-    objetivo_productor: ObjetivoProductor = "equilibrio"
+    # Obsoleto: la respuesta analiza los tres enfoques (`analisis_objetivos`). Se sigue aceptando
+    # porque el front y el back se despliegan por separado y un front viejo no debe recibir 422.
+    objetivo_productor: ObjetivoProductor | None = Field(
+        default=None,
+        deprecated=True,
+        description="Obsoleto y sin efecto: la respuesta trae los tres enfoques en `analisis_objetivos`.",
+    )
     simulacion_what_if: SimulacionWhatIf | None = None
     # BACK-24: campo guardado. Con él, suelo y topografía salen de public.fields (si son reales)
     # y lo que falte se busca y se guarda. Requiere Bearer token. Sin él, todo sigue como §5.
@@ -691,9 +710,29 @@ class RecomendacionPrincipal(BaseModel):
     explicacion: str
 
 
-class ItemRanking(CamposDistribucionPredictiva):
+class PuntajePorObjetivo(BaseModel):
+    """Puntaje final del cultivo con los pesos (clima, suelo) de cada enfoque."""
+
+    resiliencia_hidroclimatica: float
+    equilibrio: float
+    conservacion_suelo: float
+
+
+class AnalisisObjetivoOut(BaseModel):
+    """Mejor cultivo sembrable de un enfoque. ML-28 va a sumar el enfoque ``mayor_margen``."""
+
+    objetivo: ObjetivoProductor
     cultivo: str
     score_final: float
+    riesgo: NivelRiesgo
+    rinde_kg_ha: RindeKgHaOut | None = None
+    es_recomendado: bool = Field(description="Si coincide con el cultivo de `recomendacion_principal`.")
+
+
+class ItemRanking(CamposDistribucionPredictiva):
+    cultivo: str
+    score_final: float = Field(description="Puntaje con igual peso para clima y suelo (enfoque de equilibrio).")
+    puntaje_por_objetivo: PuntajePorObjetivo | None = None
     riesgo: NivelRiesgo
     # ML-16: aptitud frente al agua y el clima y aporte al suelo de cada cultivo (no solo del ganador)
     sub_scores: SubScores | None = None
@@ -746,6 +785,13 @@ class SimulateResponse(BaseModel):
     perfil_suelo: PerfilSueloOut
     anomalias_detectadas: list[AnomaliaDetectada]
     recomendacion_principal: RecomendacionPrincipal
+    analisis_objetivos: list[AnalisisObjetivoOut] = Field(
+        default_factory=list,
+        description="Ganador de cada enfoque: resistir el clima, equilibrio y cuidar el suelo.",
+    )
+    resumen_objetivos: str = Field(
+        default="", description="Qué se gana y qué se resigna con cada enfoque, en lenguaje de productor."
+    )
     ranking_cultivos: list[ItemRanking]
     validacion_local_requerida: ValidacionLocal
     cobertura_12_meses: Cobertura12Meses
@@ -931,6 +977,15 @@ class NormalesHistorialOut(BaseModel):
     campanas_completas: int
 
 
+class MesSatelitalOut(BaseModel):
+    mes: str = Field(description='Mes calendario, "AAAA-MM".')
+    completo: bool = Field(description="False para el mes en curso o con días sin dato.")
+    lluvia_mm: float | None = None
+    lluvia_normal_mm: float | None = Field(default=None, description="Promedio de ese mes en los años anteriores.")
+    agua_raices_pct: int | None = None
+    agua_raices_normal_pct: int | None = None
+
+
 class HistorialResponse(BaseModel):
     """Información histórica real del lote por campaña agrícola (BACK-31)."""
 
@@ -938,6 +993,9 @@ class HistorialResponse(BaseModel):
     departamento_referencia: DepartamentoReferenciaOut | None = None
     normales: NormalesHistorialOut
     campanas: list[CampanaHistorialOut]
+    ultimos_meses: list[MesSatelitalOut] = Field(
+        default_factory=list, description="Últimos 12 meses, del más viejo al actual. Solo meses con dato."
+    )
     advertencias: list[str] = Field(default_factory=list)
 
 
@@ -985,6 +1043,16 @@ class ResumenRegistros(BaseModel):
     ultimos: list[RegistroLibreResponse]
 
 
+class ItemCarga(BaseModel):
+    """Un dato que conviene tener cargado en el lote, y si ya está."""
+
+    codigo: Literal["superficie", "analisis_suelo", "campanas", "rindes", "labores", "lluvias", "gastos"]
+    titulo: str
+    # Por qué conviene cargarlo (pendiente) o vacío si ya está.
+    detalle: str | None = None
+    completo: bool
+
+
 class FichaLoteResponse(BaseModel):
     """Todo lo cargado de un lote en una sola respuesta, sin llamar a servicios externos."""
 
@@ -999,7 +1067,9 @@ class FichaLoteResponse(BaseModel):
     gastos: ResumenGastos
     registros: ResumenRegistros
     cantidades: dict[str, int]
+    # Las frases de los ítems pendientes de ``carga``.
     datos_faltantes: list[str]
+    carga: list[ItemCarga]
     advertencias: list[str]
 
 
