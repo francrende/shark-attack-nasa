@@ -37,7 +37,8 @@ interface CampaignConfigProps {
 
 interface WhatIfPanelProps {
   whatIf: SimulacionWhatIf
-  nasaDetectedHumidityPct: number
+  /** Agua en las raíces medida por satélite; null si todavía no hay dato del lote. */
+  aguaRaicesRealPct: number | null
   onChangeWhatIf: (whatIf: SimulacionWhatIf) => void
   onResetWhatIf: () => void
 }
@@ -245,7 +246,7 @@ export function CampaignConfigPanel({
  */
 export function WhatIfPanel({
   whatIf,
-  nasaDetectedHumidityPct,
+  aguaRaicesRealPct,
   onChangeWhatIf,
   onResetWhatIf,
 }: WhatIfPanelProps) {
@@ -253,9 +254,16 @@ export function WhatIfPanel({
     whatIf.override_humedad_radicular_pct !== null ||
     whatIf.variacion_lluvia_esperada_pct !== 0
 
+  // Sin dato satelital el control arranca en el medio, sin presentarlo como real.
   const effectiveHumidity = Math.round(
-    whatIf.override_humedad_radicular_pct ?? nasaDetectedHumidityPct
+    whatIf.override_humedad_radicular_pct ?? aguaRaicesRealPct ?? 50
   )
+  const rotuloHumedad =
+    whatIf.override_humedad_radicular_pct !== null
+      ? `${effectiveHumidity}% · Simulado`
+      : aguaRaicesRealPct !== null
+        ? `${effectiveHumidity}% · Dato real`
+        : 'Sin dato satelital'
   const rainVariation = Math.round(whatIf.variacion_lluvia_esperada_pct)
 
   return (
@@ -289,10 +297,7 @@ export function WhatIfPanel({
             <div className="slider-label-row">
               <span>Agua en las raíces al sembrar</span>
               <strong className="slider-val water">
-                {effectiveHumidity}% ·{' '}
-                {whatIf.override_humedad_radicular_pct === null
-                  ? 'Dato real'
-                  : 'Simulado'}
+                {rotuloHumedad}
               </strong>
             </div>
             <input

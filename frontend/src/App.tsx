@@ -52,7 +52,6 @@ import {
   SimulateApiError,
   fetchFieldTelemetry,
   fetchHistorial,
-  generateSimulatedResponse,
   SimulacionError,
   simulateCropRotation,
 } from './services/apiClient'
@@ -714,26 +713,9 @@ export function App() {
     setFieldCampaigns((previas) => previas.filter((c) => c.id !== id))
   }
 
-  // Telemetría base para Info general y valor real de humedad en What-If
-  const baselineResult = useMemo(() => {
-    return generateSimulatedResponse({
-      coordenadas: selectedCoords,
-      campana: campana ?? defaultField.campanaDefault,
-      cultivo_anterior: cultivoAnterior ?? defaultField.cultivoAnteriorDefault,
-      objetivo_productor: objetivoProductor,
-      simulacion_what_if: {
-        override_humedad_radicular_pct: null,
-        variacion_lluvia_esperada_pct: 0,
-      },
-    })
-  }, [
-    selectedCoords,
-    campana,
-    cultivoAnterior,
-    objetivoProductor,
-    defaultField.campanaDefault,
-    defaultField.cultivoAnteriorDefault,
-  ])
+  // Dato satelital real del lote: /simulate lo devuelve sin el escenario, igual que /telemetry.
+  const telemetriaReal =
+    simulationResult?.telemetria_nasa ?? fieldTelemetry?.telemetria_nasa ?? null
 
   // FRONT-39: historial real del lote (BACK-31), al abrir la pestaña o cambiar de lote
   useEffect(() => {
@@ -1633,8 +1615,8 @@ export function App() {
                     ) : (
                       <WhatIfPanel
                         whatIf={whatIf}
-                        nasaDetectedHumidityPct={
-                          baselineResult.telemetria_nasa.indice_humedad_radicular_pct
+                        aguaRaicesRealPct={
+                          telemetriaReal?.indice_humedad_radicular_pct ?? null
                         }
                         onChangeWhatIf={setWhatIf}
                         onResetWhatIf={handleResetWhatIf}
@@ -1649,11 +1631,7 @@ export function App() {
               <TelemetryCards
                 loteLabel={currentLoteLabel}
                 isFieldAssigned={Boolean(selectedUserField)}
-                telemetria={
-                  simulationResult?.telemetria_nasa ??
-                  fieldTelemetry?.telemetria_nasa ??
-                  null
-                }
+                telemetria={telemetriaReal}
                 perfilSuelo={
                   simulationResult?.perfil_suelo ??
                   fieldTelemetry?.perfil_suelo ??
@@ -1677,7 +1655,6 @@ export function App() {
                 isLoading={isTelemetryLoading && !simulationResult}
                 errorMessage={!simulationResult ? telemetryError : null}
                 onRetry={() => setTelemetryRetryCount((c) => c + 1)}
-                isWhatIfActive={isWhatIfActive}
                 isRetryingFieldData={
                   selectedUserField?.reintento_en_curso === true &&
                   !isDrawingNewField &&

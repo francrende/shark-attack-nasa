@@ -292,7 +292,7 @@ export function HistoricalPanel({
                 <div>
                   <span className="year-kpi-label">Agua en las raíces</span>
                   <strong className="year-kpi-val water">
-                    {actual.agua_raices_promedio_pct != null ? `${actual.agua_raices_promedio_pct}% promedio` : '—'}
+                    {actual.agua_raices_promedio_pct != null ? `${actual.agua_raices_promedio_pct}% · promedio de la campaña` : '—'}
                   </strong>
                   {actual.mes_mas_seco && (
                     <span className="hist-kpi-sub">

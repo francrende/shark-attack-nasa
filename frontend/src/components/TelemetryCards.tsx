@@ -39,7 +39,6 @@ interface TelemetryCardsProps {
   isLoading?: boolean
   errorMessage?: string | null
   onRetry?: () => void
-  isWhatIfActive: boolean
   isRetryingFieldData?: boolean
 }
 
@@ -153,7 +152,6 @@ export function TelemetryCards({
   isLoading = false,
   errorMessage = null,
   onRetry,
-  isWhatIfActive,
   isRetryingFieldData = false,
 }: TelemetryCardsProps) {
   const [showSoilDetail, setShowSoilDetail] = useState<boolean>(false)
@@ -305,9 +303,6 @@ export function TelemetryCards({
                 Último dato satelital:{' '}
                 <strong>{humanDate ?? 'No disponible'}</strong>
               </span>
-              {isWhatIfActive && (
-                <span className="what-if-active-pill">Escenario simulado</span>
-              )}
             </div>
           </div>
 
