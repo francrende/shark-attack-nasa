@@ -242,8 +242,10 @@ CAMPOS: dict[str, dict[str, Campo]] = {
             requerido=True, ejemplo=32,
         ),
         "fuente": Campo(
-            "Fuente", "texto", ("fuente", "pluviometro", "estacion", "origen"),
-            ejemplo="pluviometro", ayuda="De dónde sale el dato. Si no se indica, se toma como pluviómetro.",
+            "Medición", "texto", ("medicion", "periodo", "fuente", "pluviometro", "estacion", "origen"),
+            ejemplo="Por día",
+            ayuda="Por día, semanal (total de los 7 días que terminan en la fecha) o mensual (total del mes de la "
+                  "fecha). Si no se indica, se toma como la lluvia de ese día.",
         ),
     },
     "gastos": {

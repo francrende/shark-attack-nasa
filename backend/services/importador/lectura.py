@@ -1,4 +1,4 @@
-"""Lectura de planillas .xlsx y .csv a filas crudas, listas para guardar en jsonb.
+"""Lectura de planillas .xlsx, .csv y tablas de PDF a filas crudas, listas para guardar en jsonb.
 
 Cada celda queda como número, texto, booleano, fecha ISO (``aaaa-mm-dd``) o None.
 """
@@ -21,6 +21,7 @@ MAX_CELDAS = 300_000
 
 _FIRMA_XLS = b"\xd0\xcf\x11\xe0"
 _FIRMA_ZIP = b"PK"
+_FIRMA_PDF = b"%PDF-"
 
 
 class ErrorLectura(ValueError):
@@ -138,8 +139,26 @@ def _leer_csv(nombre: str, contenido: bytes) -> list[Hoja]:
     return [Hoja(titulo, filas)] if filas else []
 
 
+def _leer_pdf(contenido: bytes) -> list[Hoja]:
+    from services.importador.lectura_pdf import PdfIlegible, leer_tablas
+
+    try:
+        tablas = leer_tablas(contenido)
+    except PdfIlegible as exc:
+        raise ErrorLectura(str(exc)) from exc
+    hojas = []
+    for nombre, filas in tablas:
+        filas = _recortar([[_celda(v) for v in fila] for fila in filas])
+        _controlar_tamano(nombre, filas)
+        if filas:
+            hojas.append(Hoja(nombre, filas))
+    if sum(len(f) for h in hojas for f in h.filas) > MAX_CELDAS:
+        raise ErrorLectura("El PDF es demasiado grande. Divídalo en varios archivos.")
+    return hojas
+
+
 def leer_archivo(nombre: str, contenido: bytes) -> list[Hoja]:
-    """Hojas con datos de un .xlsx o .csv. Lanza ``ErrorLectura`` con un mensaje para el productor."""
+    """Hojas con datos de un .xlsx, un .csv o un PDF. Lanza ``ErrorLectura`` con un mensaje para el productor."""
     if len(contenido) > MAX_BYTES:
         raise ErrorLectura("El archivo supera los 5 MB. Divídalo en planillas más chicas.")
     if not contenido:
@@ -156,10 +175,12 @@ def leer_archivo(nombre: str, contenido: bytes) -> list[Hoja]:
         )
     if contenido.startswith(_FIRMA_ZIP):
         hojas = _leer_xlsx(contenido)
+    elif contenido.startswith(_FIRMA_PDF) or extension == ".pdf":
+        hojas = _leer_pdf(contenido)
     elif extension in (".csv", ".txt", ""):
         hojas = _leer_csv(nombre, contenido)
     else:
-        raise ErrorLectura("Solo se pueden importar planillas de Excel (.xlsx) o archivos .csv.")
+        raise ErrorLectura("Solo se pueden importar planillas de Excel (.xlsx), archivos .csv o PDF.")
     if not hojas:
         raise ErrorLectura("La planilla no tiene datos.")
     return hojas

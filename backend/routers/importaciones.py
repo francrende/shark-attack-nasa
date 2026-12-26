@@ -186,7 +186,7 @@ def _ajustes_iniciales(
 
 @router.post("/vista-previa", response_model=ImportacionResponse, status_code=status.HTTP_201_CREATED)
 def vista_previa(
-    archivo: UploadFile = File(..., description="Planilla .xlsx o .csv (hasta 5 MB)."),
+    archivo: UploadFile = File(..., description="Planilla .xlsx, .csv o PDF con texto (hasta 5 MB)."),
     field_id: UUID | None = Form(default=None),
     tipo: TipoImportacion | None = Form(default=None),
     modo: ModoImportacion = Form(default="estructurada"),

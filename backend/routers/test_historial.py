@@ -75,6 +75,25 @@ def test_mes_en_curso_no_cuenta_como_completo():
     assert mes["agua_raices"] == 0.5  # 15 días alcanzan para promediar el agua del mes en curso
 
 
+def test_ultimos_meses_contra_lo_normal_de_anios_anteriores():
+    filas = hs.ultimos_meses(_meses(), HOY)
+    por_mes = {f["mes"]: f for f in filas}
+    assert [filas[0]["mes"], filas[-1]["mes"], len(filas)] == ["2007-12", "2008-11", 12]
+    enero = por_mes["2008-01"]
+    assert (enero["agua_raices_pct"], enero["agua_raices_normal_pct"]) == (40, 65)
+    # El mes que se compara no entra en su propio normal.
+    assert (por_mes["2008-07"]["lluvia_mm"], por_mes["2008-07"]["lluvia_normal_mm"]) == (38, 75)
+    assert por_mes["2008-10"]["completo"]
+    assert not por_mes["2008-11"]["completo"] and por_mes["2008-11"]["agua_raices_pct"] is None
+
+
+def test_ultimos_meses_no_inventa_los_que_faltan():
+    assert hs.ultimos_meses({(2008, 9): {"lluvia_mm": 20.0, "lluvia_completa": True, "agua_raices": None}}, HOY) == [
+        {"mes": "2008-09", "completo": True, "lluvia_mm": 20, "lluvia_normal_mm": None,
+         "agua_raices_pct": None, "agua_raices_normal_pct": None}
+    ]
+
+
 def test_cosechas_por_campana_agricola():
     campanas = [
         {"id": "a", "cultivo": "trigo", "fecha_inicio": "2026-06-10", "fecha_fin": "2026-12-05", "rinde_kg_ha": 4200},
@@ -124,6 +143,7 @@ def test_endpoint_con_campo_y_sesion(cliente):
     data = r.json()
     HistorialResponse.model_validate(data)
     assert data["departamento_referencia"]["nombre"] == "Pergamino"
+    assert data["ultimos_meses"][-1]["mes"] == "2008-11"
     c2007 = next(c for c in data["campanas"] if c["anio"] == 2007)
     assert c2007["cosechas_lote"][0]["rinde_kg_ha"] == 3000
     assert any(r["cultivo"] == "soja_primera" for r in c2007["rinde_zona"])

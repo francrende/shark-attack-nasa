@@ -36,6 +36,7 @@ from services.importador.deteccion import (
 )
 from services.importador.normalizacion import ValorInvalido, convertir, inferir_decimal, nombre_mes, validar
 from services.importador.sinonimos import ANIO, ETIQUETAS_TIPO, TIPOS, Campo, campos_de, normalizar_texto
+from services.periodo_lluvia import FUENTE_TOTAL_MENSUAL
 
 MODELOS: dict[str, type[BaseModel]] = {
     "analisis_suelo": AnalisisSueloCreate,
@@ -48,7 +49,6 @@ MODELOS: dict[str, type[BaseModel]] = {
 
 # Si la categoría no se reconoce, la fila no se pierde: va a la categoría general y se guarda el texto original.
 _CATEGORIA_GENERAL = {("gastos", "categoria"): "otros", ("labores", "tipo"): "otra"}
-FUENTE_TOTAL_MENSUAL = "total_mensual"
 MUESTRA = 10
 MAX_ERRORES = 100
 

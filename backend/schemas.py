@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+from services.periodo_lluvia import FUENTE_TOTAL_MENSUAL, fin_de_mes, normalizar_fuente
 
 
 # ---------------------------------------------------------------------------
@@ -458,7 +460,18 @@ class MedicionHumedadCreate(_RegistroLoteBase, _ConProfundidad):
 
 class LluviaCreate(_RegistroLoteBase):
     mm: float = Field(ge=0, le=500)
-    fuente: str = Field(default="pluviometro", min_length=1, max_length=60)
+    # Período medido: "total_semanal" (los 7 días que terminan en la fecha), "total_mensual" (el mes
+    # de la fecha) o cualquier otra fuente, que vale por un día.
+    fuente: Annotated[str, BeforeValidator(normalizar_fuente)] = Field(
+        default="pluviometro", min_length=1, max_length=60
+    )
+
+    @model_validator(mode="after")
+    def _mes_con_fecha_de_cierre(self):
+        # Misma fecha para todo el mes: cargar de nuevo el total lo reemplaza en vez de duplicarlo.
+        if self.fuente == FUENTE_TOTAL_MENSUAL and self.fecha is not None:
+            self.fecha = fin_de_mes(self.fecha)
+        return self
 
 
 class GastoCreate(_RegistroLoteBase):
@@ -964,6 +977,15 @@ class NormalesHistorialOut(BaseModel):
     campanas_completas: int
 
 
+class MesSatelitalOut(BaseModel):
+    mes: str = Field(description='Mes calendario, "AAAA-MM".')
+    completo: bool = Field(description="False para el mes en curso o con días sin dato.")
+    lluvia_mm: float | None = None
+    lluvia_normal_mm: float | None = Field(default=None, description="Promedio de ese mes en los años anteriores.")
+    agua_raices_pct: int | None = None
+    agua_raices_normal_pct: int | None = None
+
+
 class HistorialResponse(BaseModel):
     """Información histórica real del lote por campaña agrícola (BACK-31)."""
 
@@ -971,6 +993,9 @@ class HistorialResponse(BaseModel):
     departamento_referencia: DepartamentoReferenciaOut | None = None
     normales: NormalesHistorialOut
     campanas: list[CampanaHistorialOut]
+    ultimos_meses: list[MesSatelitalOut] = Field(
+        default_factory=list, description="Últimos 12 meses, del más viejo al actual. Solo meses con dato."
+    )
     advertencias: list[str] = Field(default_factory=list)
 
 
@@ -1018,6 +1043,16 @@ class ResumenRegistros(BaseModel):
     ultimos: list[RegistroLibreResponse]
 
 
+class ItemCarga(BaseModel):
+    """Un dato que conviene tener cargado en el lote, y si ya está."""
+
+    codigo: Literal["superficie", "analisis_suelo", "campanas", "rindes", "labores", "lluvias", "gastos"]
+    titulo: str
+    # Por qué conviene cargarlo (pendiente) o vacío si ya está.
+    detalle: str | None = None
+    completo: bool
+
+
 class FichaLoteResponse(BaseModel):
     """Todo lo cargado de un lote en una sola respuesta, sin llamar a servicios externos."""
 
@@ -1032,7 +1067,9 @@ class FichaLoteResponse(BaseModel):
     gastos: ResumenGastos
     registros: ResumenRegistros
     cantidades: dict[str, int]
+    # Las frases de los ítems pendientes de ``carga``.
     datos_faltantes: list[str]
+    carga: list[ItemCarga]
     advertencias: list[str]
 
 
