@@ -1,9 +1,19 @@
-import { useId, useRef, useState, type DragEvent } from 'react'
-import { FileSpreadsheet, Upload } from 'lucide-react'
+import { useId, useState } from 'react'
+import { FileUp, Loader2 } from 'lucide-react'
+import { useDropzone } from 'react-dropzone'
+import { Aviso } from '@/components/Aviso'
+import { Selector } from '@/components/Selector'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import type { UserField } from '../../types/api'
 
 const MAX_BYTES = 5 * 1024 * 1024
-const EXTENSIONES = ['.xlsx', '.csv']
+const FORMATOS = {
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+  'text/csv': ['.csv'],
+  'application/pdf': ['.pdf'],
+}
+const EXTENSIONES = Object.values(FORMATOS).flat()
 
 interface Props {
   lotes: UserField[]
@@ -22,9 +32,9 @@ function problemaDelArchivo(archivo: File): string | null {
     return 'Es un Excel de una versión vieja (.xls). Ábralo y guárdelo como «Libro de Excel (.xlsx)».'
   }
   if (!EXTENSIONES.some((ext) => nombre.endsWith(ext))) {
-    return 'Solo se pueden importar planillas de Excel (.xlsx) o archivos .csv.'
+    return 'Solo se pueden importar planillas de Excel (.xlsx), archivos .csv o PDF.'
   }
-  if (archivo.size > MAX_BYTES) return 'El archivo supera los 5 MB. Divídalo en planillas más chicas.'
+  if (archivo.size > MAX_BYTES) return 'El archivo supera los 5 MB. Divídalo en archivos más chicos.'
   if (archivo.size === 0) return 'El archivo está vacío.'
   return null
 }
@@ -34,81 +44,68 @@ export function SubirArchivo({
   fieldIdInicial,
   ocupado,
   aviso = null,
-  textoOcupado = 'Leyendo la planilla…',
+  textoOcupado = 'Leyendo el archivo…',
   onSubir,
 }: Props) {
   const [fieldId, setFieldId] = useState<string>(fieldIdInicial ?? '')
   const [problema, setProblema] = useState<string | null>(null)
-  const [arrastrando, setArrastrando] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
   const idLote = useId()
-  const idArchivo = useId()
 
-  const elegir = (archivo: File | undefined) => {
-    if (!archivo) return
-    const motivo = problemaDelArchivo(archivo)
-    setProblema(motivo)
-    if (!motivo) onSubir(archivo, fieldId || null)
-  }
-
-  const soltar = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault()
-    setArrastrando(false)
-    if (!ocupado) elegir(e.dataTransfer.files[0])
-  }
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+    accept: FORMATOS,
+    multiple: false,
+    disabled: ocupado,
+    noClick: true,
+    noKeyboard: true,
+    // Los rechazados pasan por la misma revisión, que explica el motivo en lenguaje de productor.
+    onDrop: (aceptados, rechazados) => {
+      const archivo = aceptados[0] ?? rechazados[0]?.file
+      if (!archivo) return
+      const motivo = problemaDelArchivo(archivo)
+      setProblema(motivo)
+      if (!motivo) onSubir(archivo, fieldId || null)
+    },
+  })
 
   return (
-    <section className="gestion-seccion" aria-label="Subir planilla">
-      <h3>Subir planilla</h3>
-      <div className="gestion-campo importar-lote">
-        <label htmlFor={idLote}>¿De qué lote son los datos?</label>
-        <select id={idLote} value={fieldId} onChange={(e) => setFieldId(e.target.value)} disabled={ocupado}>
-          <option value="">De varios lotes (la planilla tiene una columna «Lote»)</option>
-          {lotes.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.nombre}
-            </option>
-          ))}
-        </select>
+    <div className="flex flex-col gap-4">
+      <div className="flex max-w-md flex-col gap-1.5">
+        <label htmlFor={idLote} className="text-sm font-medium">
+          ¿De qué lote son los datos?
+        </label>
+        <Selector
+          id={idLote}
+          valor={fieldId}
+          onCambiar={setFieldId}
+          disabled={ocupado}
+          vacio="De varios lotes (hay una columna «Lote»)"
+          grupos={[{ opciones: lotes.map((l) => ({ valor: l.id, etiqueta: l.nombre })) }]}
+        />
       </div>
 
       <div
-        className={`importar-zona ${arrastrando ? 'arrastrando' : ''}`}
-        onDragOver={(e) => {
-          e.preventDefault()
-          setArrastrando(true)
-        }}
-        onDragLeave={() => setArrastrando(false)}
-        onDrop={soltar}
+        {...getRootProps()}
+        className={cn(
+          'flex flex-col items-center gap-3 rounded-md border-2 border-dashed border-border-strong bg-background px-4 py-8 text-center transition-colors',
+          isDragActive && 'border-primary bg-primary-soft'
+        )}
       >
-        <FileSpreadsheet size={28} aria-hidden="true" />
-        <p className="gestion-texto">Arrastre la planilla hasta acá o elíjala desde su computadora.</p>
-        <input
-          ref={input}
-          id={idArchivo}
-          type="file"
-          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-          className="sr-only"
-          onChange={(e) => {
-            elegir(e.target.files?.[0])
-            e.target.value = ''
-          }}
-          disabled={ocupado}
-        />
-        <button type="button" className="gestion-btn-agregar" onClick={() => input.current?.click()} disabled={ocupado}>
-          <Upload size={15} aria-hidden="true" />
-          <span>{ocupado ? textoOcupado : 'Elegir archivo'}</span>
-        </button>
-        <p className="gestion-ayuda">
-          Excel (.xlsx) o .csv, hasta 5 MB. Puede tener varias hojas. Antes de guardar va a ver cómo se interpretó.
+        <input {...getInputProps()} aria-label="Archivo para importar" />
+        <FileUp size={28} className="text-earth-brown-dark" aria-hidden="true" />
+        <p className="text-sm">
+          {isDragActive ? 'Suelte el archivo para leerlo.' : 'Arrastre el archivo hasta acá o elíjalo desde su dispositivo.'}
+        </p>
+        <Button type="button" variant="action" onClick={open} disabled={ocupado}>
+          {ocupado && <Loader2 className="animate-spin" aria-hidden="true" />}
+          {ocupado ? textoOcupado : 'Elegir archivo'}
+        </Button>
+        <p className="max-w-lg text-xs text-muted-foreground">
+          Excel (.xlsx), .csv o PDF, hasta 5 MB. El PDF tiene que tener texto: uno escaneado no se puede leer. Antes de
+          guardar va a ver cómo se interpretó.
         </p>
       </div>
-      {aviso && <p className="gestion-nota importar-aviso-envio">{aviso}</p>}
-      {problema && (
-        <p className="gestion-error" role="alert">
-          {problema}
-        </p>
-      )}
-    </section>
+      {aviso && <p className="text-sm text-muted-foreground">{aviso}</p>}
+      {problema && <Aviso tono="error">{problema}</Aviso>}
+    </div>
   )
 }

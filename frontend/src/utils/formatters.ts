@@ -203,3 +203,28 @@ export function formatMesAnio(mesIso: string): string {
   if (!anio || !mes || mes < 1 || mes > 12) return mesIso
   return `${MESES_CORTOS[mes - 1]} ${anio}`
 }
+
+function aIso(anio: number, mes: number, dia: number): string {
+  return `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`
+}
+
+/** Fecha de hoy ("AAAA-MM-DD") en la hora del usuario. */
+export function hoyIso(): string {
+  const hoy = new Date()
+  return aIso(hoy.getFullYear(), hoy.getMonth() + 1, hoy.getDate())
+}
+
+/** Último día del mes de una fecha: "2026-02-10" → "2026-02-28". */
+export function finDeMes(fechaIso: string): string {
+  const [anio, mes] = fechaIso.split('-').map(Number)
+  return aIso(anio, mes, new Date(anio, mes, 0).getDate())
+}
+
+/** Cierre de los últimos meses, del actual hacia atrás. */
+export function ultimosMeses(cantidad: number): string[] {
+  const hoy = new Date()
+  return Array.from({ length: cantidad }, (_, i) => {
+    const mes = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1)
+    return finDeMes(aIso(mes.getFullYear(), mes.getMonth() + 1, 1))
+  })
+}

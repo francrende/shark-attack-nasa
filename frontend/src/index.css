@@ -1,4 +1,23 @@
-:root {
+/* El CSS anterior a Tailwind va en la capa "legado": las utilidades siempre le ganan. Se borra a medida
+   que se migra cada pantalla. */
+@layer theme, base, legado, components, utilities;
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './App.css' layer(legado);
+
+/* Ereia tiene un solo tema: `dark:` no depende del sistema operativo. */
+@custom-variant dark (&:is(.dark *));
+
+/* Desplazamiento horizontal sin barra, con los bordes desvanecidos para insinuar que sigue. */
+@utility scroll-discreto {
+  overflow-x: auto;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@theme static {
   /* ==========================================================================
      PALETA OFICIAL SHARK ATTACK (NASA FIELD SHIFT)
      ========================================================================== */
@@ -74,7 +93,7 @@
   --color-risk-critical: #B8292F;
   --color-risk-critical-bg: #FADCE0;
 
-  /* Sombras y Radios */
+  /* Sombras y radios */
   --shadow-sm: 0 2px 6px rgba(34, 24, 28, 0.06);
   --shadow-md: 0 6px 18px rgba(34, 24, 28, 0.09);
   --shadow-lg: 0 12px 28px rgba(34, 24, 28, 0.14);
@@ -83,17 +102,64 @@
   --radius-lg: 16px;
   --radius-xl: 20px;
 
-  /* Tipografía: Fraunces para marca, Newsreader para títulos y Plus Jakarta Sans para texto regular */
+  /* Tipografía: Fraunces para la marca, Newsreader para títulos principales e Inter para todo lo demás */
   --font-brand: 'Fraunces', Georgia, 'Times New Roman', serif;
   --font-heading: 'Newsreader', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
 
+/* Tokens semánticos: cada uno apunta a un color de la paleta (.cursor/rules/ui-design.mdc) */
+:root {
+  --background: var(--color-header-bg);
+  --foreground: var(--color-text);
+  --card: var(--color-bg-card);
+  --card-foreground: var(--color-text);
+  --popover: var(--color-bg-elevated);
+  --popover-foreground: var(--color-text);
+  --primary: var(--color-primary);
+  --primary-foreground: var(--color-bg-card);
+  --action: var(--color-action-green);
+  --action-hover: var(--color-action-green-hover);
+  --secondary: var(--color-terracotta);
+  --secondary-foreground: var(--color-bg-card);
+  --muted: var(--color-bg-muted);
+  --muted-foreground: var(--color-text-secondary);
+  --accent: var(--color-bg-muted);
+  --accent-foreground: var(--color-text);
+  --destructive: var(--color-risk-critical);
+  --border: var(--color-border);
+  --input: var(--color-text-muted);
+  --ring: var(--color-primary);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+:root {
   font-family: var(--font-sans);
   line-height: 1.5;
   font-weight: 400;
   color: var(--color-text);
-  background-color: var(--color-bg);
+  background-color: var(--background);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -104,6 +170,7 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  border-color: var(--border);
 }
 
 html,
@@ -112,7 +179,7 @@ body {
   padding: 0;
   width: 100%;
   min-height: 100vh;
-  background-color: var(--color-bg);
+  background-color: var(--background);
   color: var(--color-text);
 }
 
@@ -164,4 +231,5 @@ select {
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-primary);
+}
 }

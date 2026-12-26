@@ -150,7 +150,7 @@ export function textoComparamosCon(aniosEvaluados: number | null | undefined, fa
 export function textoReferenciaZona(dep: DepartamentoReferencia | null | undefined): string | null {
   if (!dep) return null
   const lejos = dep.distancia_km > 30 ? ` (el departamento más cercano, a ${Math.round(dep.distancia_km)} km)` : ''
-  return `Lo normal de la zona es el promedio de ${dep.nombre} (${dep.provincia})${lejos} según el Ministerio de Agricultura (MAGyP). Tu lote puede rendir distinto.`
+  return `Lo normal de la zona es el promedio de ${dep.nombre} (${dep.provincia})${lejos} según el Ministerio de Agricultura (MAGyP). Su lote puede rendir distinto.`
 }
 
 export const TEXTO_COBERTURA_SIN_RINDE =

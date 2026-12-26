@@ -1,23 +1,20 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  CheckCircle2,
-  ClipboardList,
-  Compass,
-  History,
-  Info,
-  Map as MapIcon,
-  User,
-  X,
-} from 'lucide-react'
-import './App.css'
+import { Sprout } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { AuthScreen } from './components/AuthScreen'
-import { BrandBlock } from './components/BrandBlock'
-import { FieldsSubheader } from './components/FieldsSubheader'
+import { AppHeader } from './components/AppHeader'
+import { CargaSesion } from './components/CargaSesion'
+import { LimiteDeError } from './components/LimiteDeError'
+import { BarraLotes } from './components/BarraLotes'
 import { ProvinceSelectorScreen } from './components/ProvinceSelectorScreen'
 import { AccionesCampana, type DatosCierre } from './components/AccionesCampana'
 import { AvisoEstadoDatos, type EstadoDatos } from './components/AvisoEstadoDatos'
+import { PanelLote } from './components/PanelLote'
 import { RecommendationPanel } from './components/RecommendationPanel'
-import { RegistrarSiembraForm } from './components/RegistrarSiembraForm'
+import { RegistrarSiembraDialog, type DatosSiembra } from './components/RegistrarSiembraDialog'
+import { Seccion } from './components/Seccion'
 import { SeguimientoCampana } from './components/SeguimientoCampana'
 import {
   CampaignConfigPanel,
@@ -29,11 +26,6 @@ import {
   type SettingsModalScope,
 } from './components/UserSettingsModal'
 
-const HistoricalPanel = lazy(() =>
-  import('./components/HistoricalPanel').then((m) => ({
-    default: m.HistoricalPanel,
-  }))
-)
 const MapView = lazy(() =>
   import('./components/MapView').then((m) => ({ default: m.MapView }))
 )
@@ -43,15 +35,8 @@ const GestionView = lazy(() =>
 )
 import { CULTIVOS_CATALOGO, DEMO_FIELDS } from './data/demoFields'
 import {
-  campanaInicial,
-  fechaGibsCampana,
-  type HistoricalMetricId,
-  visualHistorico,
-} from './data/historicalData'
-import {
   SimulateApiError,
   fetchFieldTelemetry,
-  fetchHistorial,
   SimulacionError,
   simulateCropRotation,
 } from './services/apiClient'
@@ -90,7 +75,6 @@ import type {
   CultivoAnterior,
   CultivoId,
   FieldCampaign,
-  HistorialResponse,
   PerfilSueloTelemetria,
   SimulacionWhatIf,
   SeguimientoResponse,
@@ -108,14 +92,8 @@ import {
   getProvincesBounds,
   isPointInProvinces,
 } from './utils/geo'
+import { campanaVigente } from './utils/campana'
 
-export type NavTabId = 'planificacion' | 'info_general' | 'historico'
-
-const PANEL_TABS = [
-  { id: 'planificacion', label: 'Planificación de campaña', Icono: Compass },
-  { id: 'info_general', label: 'Info. General', Icono: Info },
-  { id: 'historico', label: 'Info. Histórica', Icono: History },
-] as const satisfies ReadonlyArray<{ id: NavTabId; label: string; Icono: typeof Compass }>
 type AuthStatus = 'checking' | 'authenticated' | 'demo' | 'unauthenticated'
 
 /** Vista principal según la URL: el mapa, o Gestión (#/gestion y #/gestion/lotes/<id>). */
@@ -211,7 +189,9 @@ const CULTIVOS_CON_SEGUIMIENTO = new Set<string>([
 export function App() {
   const defaultField = DEMO_FIELDS[0]
 
-  const [authStatus, setAuthStatus] = useState<AuthStatus>('checking')
+  const [authStatus, setAuthStatus] = useState<AuthStatus>(() =>
+    getStoredAuthToken() ? 'checking' : 'unauthenticated'
+  )
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null)
   const [activeToken, setActiveToken] = useState<string | null>(null)
   const [authNotice, setAuthNotice] = useState<string | null>(null)
@@ -242,10 +222,7 @@ export function App() {
   useEffect(() => {
     let cancelled = false
     const token = getStoredAuthToken()
-    if (!token) {
-      setAuthStatus('unauthenticated')
-      return
-    }
+    if (!token) return
 
     fetchCurrentUser(token)
       .then((user) => {
@@ -268,8 +245,6 @@ export function App() {
     }
   }, [])
 
-  // Por regla de frontend/AGENTS.md (Producto y navegación), la app inicia directamente en 'Planificación de campaña'
-  const [activeTab, setActiveTab] = useState<NavTabId>('planificacion')
   const [rutaVista, setRutaVista] = useState<RutaVista>(leerRutaVista)
   const [settingsScope, setSettingsScope] =
     useState<SettingsModalScope | null>(null)
@@ -292,7 +267,7 @@ export function App() {
   const [fieldFocusRequestId, setFieldFocusRequestId] = useState<number>(0)
 
   // Estado agronómico y simulación What-If (campaña y cultivo anterior inician sin selección)
-  const [campana, setCampana] = useState<Campana | null>(null)
+  const [campana, setCampana] = useState<Campana | null>(campanaVigente)
   const [cultivoAnterior, setCultivoAnterior] = useState<CultivoAnterior | null>(null)
   const [whatIf, setWhatIf] = useState<SimulacionWhatIf>({
     override_humedad_radicular_pct: null,
@@ -315,9 +290,11 @@ export function App() {
   const [isTelemetryLoading, setIsTelemetryLoading] = useState<boolean>(false)
   const [telemetryError, setTelemetryError] = useState<string | null>(null)
   const [telemetryRetryCount, setTelemetryRetryCount] = useState<number>(0)
-  const [fieldDataNotice, setFieldDataNotice] = useState<string | null>(null)
+  const [registrandoSiembra, setRegistrandoSiembra] = useState(false)
   // Campañas guardadas del lote, de la más reciente a la más vieja (FRONT-34 / FRONT-37)
   const [fieldCampaigns, setFieldCampaigns] = useState<FieldCampaign[]>([])
+  // Cambia cuando Gestión modifica las campañas: se vuelven a pedir.
+  const [versionCampanas, setVersionCampanas] = useState<number>(0)
   // FRONT-37: seguimiento de la campaña sembrada del lote
   const [seguimiento, setSeguimiento] = useState<SeguimientoResponse | null>(null)
   const [seguimientoCargando, setSeguimientoCargando] = useState<boolean>(false)
@@ -325,14 +302,6 @@ export function App() {
   const [seguimientoReintento, setSeguimientoReintento] = useState<number>(0)
 
   // Estado de la pestaña 'Información histórica' (10 años en vivo con el mapa)
-  // FRONT-39: campaña agrícola elegida (año de inicio, julio a junio) e historial real del lote
-  const [historicalYear, setHistoricalYear] = useState<number | null>(null)
-  const [historial, setHistorial] = useState<HistorialResponse | null>(null)
-  const [historialCargando, setHistorialCargando] = useState<boolean>(false)
-  const [historialAviso, setHistorialAviso] = useState<EstadoDatos | null>(null)
-  const [historialReintento, setHistorialReintento] = useState<number>(0)
-  const [historicalMetric, setHistoricalMetric] =
-    useState<HistoricalMetricId>('cultivos')
 
   const isRotationReady = campana !== null && cultivoAnterior !== null
 
@@ -627,7 +596,7 @@ export function App() {
     return () => {
       controller.abort()
     }
-  }, [authStatus, activeToken, selectedFieldId])
+  }, [authStatus, activeToken, selectedFieldId, versionCampanas])
 
   // FRONT-37: campaña sembrada en curso (la más reciente, sin fecha de fin, sembrada hace menos
   // de 9 meses y con rinde)
@@ -675,12 +644,8 @@ export function App() {
     return () => controller.abort()
   }, [authStatus, activeToken, selectedFieldId, campanaEnCurso, seguimientoReintento])
 
-  const handleRegistrarSiembra = async (datos: {
-    cultivo: CultivoId
-    campana: Campana
-    fechaSiembra: string
-  }) => {
-    if (!activeToken || !selectedFieldId) throw new Error('Iniciá sesión para registrar la siembra.')
+  const handleRegistrarSiembra = async (datos: DatosSiembra) => {
+    if (!activeToken || !selectedFieldId) throw new Error('Inicie sesión para registrar la siembra.')
     const creada = await createCampaign(activeToken, selectedFieldId, {
       campana: datos.campana,
       cultivo: datos.cultivo,
@@ -711,56 +676,6 @@ export function App() {
   const telemetriaReal =
     simulationResult?.telemetria_nasa ?? fieldTelemetry?.telemetria_nasa ?? null
 
-  // FRONT-39: historial real del lote (BACK-31), al abrir la pestaña o cambiar de lote
-  useEffect(() => {
-    if (activeTab !== 'historico') return
-    const controller = new AbortController()
-    setHistorialCargando(true)
-    setHistorialAviso(null)
-    const conSesion = (authStatus === 'authenticated' || authStatus === 'demo') && activeToken
-    fetchHistorial(selectedCoords, {
-      fieldId: conSesion ? selectedFieldId : null,
-      token: conSesion ? activeToken : null,
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (controller.signal.aborted) return
-        setHistorial(res)
-        setHistoricalYear((prev) => (prev != null && res.campanas.some((c) => c.anio === prev) ? prev : campanaInicial(res)))
-      })
-      .catch((err) => {
-        if (controller.signal.aborted) return
-        setHistorial(null)
-        if (err instanceof SimulacionError && err.tipo === 'servicio_externo') {
-          setHistorialAviso({ tipo: 'servicio_externo', fuente: err.fuente })
-        } else if (err instanceof SimulacionError && err.tipo === 'invalido') {
-          setHistorialAviso({ tipo: 'invalido', mensaje: err.message })
-        } else {
-          setHistorialAviso({ tipo: 'sin_conexion' })
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setHistorialCargando(false)
-      })
-    return () => controller.abort()
-  }, [activeTab, selectedCoords, selectedFieldId, authStatus, activeToken, historialReintento, fieldCampaigns])
-
-  // Imagen satelital de la campaña elegida (15 de enero, pleno verano)
-  const currentHistoricalGibsDate = useMemo(
-    () => fechaGibsCampana(historicalYear ?? new Date().getFullYear() - 1),
-    [historicalYear]
-  )
-
-  const historialVisual = useMemo(
-    () =>
-      visualHistorico(
-        historial?.campanas.find((c) => c.anio === historicalYear) ?? null,
-        historicalMetric,
-        (id) => CULTIVOS_CATALOGO[id as CultivoId]?.nombre ?? id
-      ),
-    [historial, historicalYear, historicalMetric]
-  )
-
   // Solo los campos que caen dentro de las provincias seleccionadas
   const visibleFields = useMemo(
     () =>
@@ -790,6 +705,15 @@ export function App() {
     () => visibleFields.find((f) => f.id === selectedFieldId) ?? null,
     [visibleFields, selectedFieldId]
   )
+
+  // La URL manda en Gestión: al entrar por un enlace o con Atrás, los datos que se piden son los de ese lote.
+  useEffect(() => {
+    if (rutaVista.vista !== 'gestion' || rutaVista.loteId === selectedFieldId) return
+    const lote = visibleFields.find((f) => f.id === rutaVista.loteId)
+    if (!lote) return
+    setSelectedFieldId(lote.id)
+    setSelectedCoords({ lat: lote.lat, lon: lote.lon })
+  }, [rutaVista, visibleFields, selectedFieldId])
 
   // Polling cada 30 s mientras el campo seleccionado tenga reintento_en_curso = true (FRONT-42)
   useEffect(() => {
@@ -857,7 +781,7 @@ export function App() {
                 ? 'Llegó el dato real del suelo de su lote.'
                 : 'Llegó el dato real de topografía de su lote.'
 
-          setFieldDataNotice(message)
+          toast.info(message)
           setTelemetryRetryCount((c) => c + 1)
           setSimulationRetryCount((c) => c + 1)
         }
@@ -881,16 +805,6 @@ export function App() {
     isDrawingNewField,
     editingPolygonField,
   ])
-
-  useEffect(() => {
-    if (!fieldDataNotice) return
-    const timer = window.setTimeout(() => {
-      setFieldDataNotice(null)
-    }, 7000)
-    return () => {
-      window.clearTimeout(timer)
-    }
-  }, [fieldDataNotice])
 
   // Reconciliar el campo seleccionado con el filtro de provincias (carga de campos y al aplicar):
   // nunca autoselecciona un campo fuera de las provincias elegidas.
@@ -969,7 +883,6 @@ export function App() {
     setSelectedCoords({ lat: field.lat, lon: field.lon })
     setFieldFocusRequestId((prev) => prev + 1)
     setFieldsError(null)
-    setFieldDataNotice(null)
     setWhatIf({
       override_humedad_radicular_pct: null,
       variacion_lluvia_esperada_pct: 0,
@@ -1091,6 +1004,7 @@ export function App() {
         setSelectedCoords(centroid)
         setEditingPolygonField(null)
         setCustomPolygon([])
+        toast.success(`Cambios de ${nombre} guardados.`)
         return
       }
 
@@ -1115,6 +1029,7 @@ export function App() {
       setSelectedCoords(centroid)
       setIsDrawingNewField(false)
       setCustomPolygon([])
+      toast.success(`Campo ${nombre} guardado.`)
     } catch (err) {
       setFieldsError(
         err instanceof Error
@@ -1305,27 +1220,12 @@ export function App() {
     setEditingPolygonField(null)
     setSimulationError(null)
     setSimulationResult(null)
-    setFieldDataNotice(null)
     setHasPlanned(false)
     setAuthNotice(typeof notice === 'string' ? notice : null)
     setAuthStatus('unauthenticated')
   }
 
-  if (authStatus === 'checking') {
-    return (
-      <div className="auth-checking-shell">
-        <div className="auth-checking-card">
-          <img
-            src="/ereia-icon.png"
-            alt=""
-            className="auth-checking-icon"
-            aria-hidden="true"
-          />
-          <span>Verificando sesión...</span>
-        </div>
-      </div>
-    )
-  }
+  if (authStatus === 'checking') return <CargaSesion vista={rutaVista.vista} />
 
   if (authStatus === 'unauthenticated') {
     return (
@@ -1352,94 +1252,92 @@ export function App() {
     )
   }
 
-  return (
-    <div className="app-shell">
-      {/* HEADER SUPERIOR (#FFF5E0) */}
-      <header className="top-navbar">
-        <div className="top-navbar-left">
-          <BrandBlock />
-        </div>
-        <nav className="vista-switch" aria-label="Vista principal">
-          <button
-            type="button"
-            className={`vista-switch-btn ${rutaVista.vista === 'mapa' ? 'active' : ''}`}
-            aria-current={rutaVista.vista === 'mapa' ? 'page' : undefined}
-            onClick={() => navegarA({ vista: 'mapa', loteId: null })}
-          >
-            <MapIcon size={15} aria-hidden="true" />
-            <span>Mapa</span>
-          </button>
-          <button
-            type="button"
-            className={`vista-switch-btn ${rutaVista.vista === 'gestion' ? 'active' : ''}`}
-            aria-current={rutaVista.vista === 'gestion' ? 'page' : undefined}
-            onClick={() => {
-              setSettingsScope(null)
-              navegarA({ vista: 'gestion', loteId: rutaVista.loteId ?? selectedFieldId })
-            }}
-          >
-            <ClipboardList size={15} aria-hidden="true" />
-            <span>Gestión</span>
-          </button>
-        </nav>
-        <button
-          type="button"
-          className={`header-user-btn ${settingsScope === 'user' ? 'active' : ''}`}
-          onClick={() => {
-            if (authStatus === 'demo') {
-              handleLogout()
-            } else {
-              setProvincesError(null)
-              setSettingsScope('user')
-            }
-          }}
-          aria-label={
-            authStatus === 'demo'
-              ? 'Iniciar sesión o crear cuenta'
-              : 'Cuenta de usuario e idioma'
-          }
-          title={
-            authStatus === 'demo'
-              ? 'Iniciar sesión o crear cuenta'
-              : 'Usuario e idioma'
-          }
-        >
-          <User size={18} aria-hidden="true" />
-        </button>
-      </header>
+  const dibujando = isDrawingNewField || editingPolygonField !== null
+  const superficieHa = dibujando
+    ? customPolygon.length >= 3
+      ? Math.round(calculatePolygonAreaHa(customPolygon) * 10) / 10
+      : null
+    : (selectedUserField?.hectareas ?? null)
 
-      {/* CONTENIDO PRINCIPAL (MAPA ~60% IZQ + PANEL DERECHO ~40% CON SUS PESTAÑAS) */}
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
+      <AppHeader
+        vista={rutaVista.vista}
+        esDemo={authStatus === 'demo'}
+        onCambiarVista={(vista) => {
+          if (vista === 'gestion') setSettingsScope(null)
+          navegarA({ vista, loteId: vista === 'gestion' ? (rutaVista.loteId ?? selectedFieldId) : null })
+        }}
+        onUsuario={() => {
+          if (authStatus === 'demo') {
+            handleLogout()
+          } else {
+            setProvincesError(null)
+            setSettingsScope('user')
+          }
+        }}
+      />
+
       {rutaVista.vista === 'gestion' ? (
-        <Suspense fallback={<div className="gestion-cargando" aria-busy="true" />}>
+        <Suspense fallback={<div className="flex-1 bg-background" aria-busy="true" />}>
+          <LimiteDeError key={rutaVista.loteId}>
           <GestionView
             token={activeToken}
             lotes={visibleFields}
             loteId={rutaVista.loteId}
             cargandoLotes={isFieldsLoading}
+            telemetria={telemetriaReal}
+            cargandoTelemetria={isTelemetryLoading}
+            infoGeneral={
+              <TelemetryCards
+                telemetria={telemetriaReal}
+                perfilSuelo={
+                  simulationResult?.perfil_suelo ??
+                  fieldTelemetry?.perfil_suelo ??
+                  getStoredSoilFromField(selectedUserField)
+                }
+                topografia={
+                  fieldTelemetry?.topografia_srtm ??
+                  getStoredTopoFromField(selectedUserField)
+                }
+                advertencias={humanizeAgronomicWarnings([
+                  selectedUserField?.suelo_advertencias,
+                  selectedUserField?.topo_advertencias,
+                  fieldTelemetry?.advertencias,
+                  simulationResult?.advertencias,
+                ])}
+                latestCampaign={latestFieldCampaign}
+                isLoading={isTelemetryLoading && !simulationResult}
+                errorMessage={!simulationResult ? telemetryError : null}
+                onRetry={() => setTelemetryRetryCount((c) => c + 1)}
+                isRetryingFieldData={selectedUserField?.reintento_en_curso === true}
+              />
+            }
             onSeleccionarLote={(lote) => {
               handleSelectUserField(lote)
               navegarA({ vista: 'gestion', loteId: lote.id })
             }}
             onVerEnMapa={(lote) => {
-              handleSelectUserField(lote)
+              if (lote) handleSelectUserField(lote)
               navegarA({ vista: 'mapa', loteId: null })
             }}
+            onCampanasCambiaron={() => setVersionCampanas((n) => n + 1)}
           />
+          </LimiteDeError>
         </Suspense>
       ) : (
-      <main className="split-dashboard">
-        <section className="left-map-pane">
-          <FieldsSubheader
+      <main className="relative isolate flex min-h-0 flex-1 overflow-hidden">
+        <section className="relative isolate min-w-0 flex-1" aria-label="Mapa">
+          <BarraLotes
             fields={visibleFields}
             selectedFieldId={selectedFieldId}
             selectedProvinces={selectedProvinces}
             isLoading={isFieldsLoading}
             isSaving={isSavingField}
             errorMsg={fieldsError}
-            isDrawing={isDrawingNewField || editingPolygonField !== null}
+            isDrawing={dibujando}
             editingField={editingPolygonField}
             customPolygon={customPolygon}
-            isMapSettingsOpen={settingsScope === 'map'}
             onOpenMapSettings={() => {
               setProvincesError(null)
               setSettingsScope('map')
@@ -1452,23 +1350,14 @@ export function App() {
             onClearPolygon={handleClearPolygon}
             onSaveField={handleSaveNewField}
           />
-          <Suspense fallback={<div className="map-wrapper" />}>
+          <Suspense fallback={<div className="size-full bg-muted" />}>
             <MapView
               selectedCoords={selectedCoords}
               userFields={visibleFields}
               selectedFieldId={selectedFieldId}
               editingFieldId={editingPolygonField?.id ?? null}
-              isDrawingNewField={
-                isDrawingNewField || editingPolygonField !== null
-              }
+              isDrawingNewField={dibujando}
               customPolygon={customPolygon}
-              historicalMode={{
-                active: activeTab === 'historico',
-                year: historicalYear ?? new Date().getFullYear() - 1,
-                metric: historicalMetric,
-                gibsDateIso: currentHistoricalGibsDate,
-                visual: historialVisual,
-              }}
               selectedProvinces={selectedProvinces}
               searchTarget={mapSearchTarget}
               fieldFocusRequestId={fieldFocusRequestId}
@@ -1479,210 +1368,116 @@ export function App() {
           </Suspense>
         </section>
 
-        <aside className="right-analysis-pane">
-          <nav className="panel-tabs" aria-label="Secciones del panel">
-            {PANEL_TABS.map(({ id, label, Icono }) => (
-              <button
-                key={id}
-                type="button"
-                className={`panel-tab-btn ${activeTab === id ? 'active' : ''}`}
-                aria-current={activeTab === id ? 'page' : undefined}
-                onClick={() => {
-                  setSettingsScope(null)
-                  setActiveTab(id)
-                }}
-              >
-                <Icono size={14} aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </nav>
-
-          <div className="right-folder-body">
-            {fieldDataNotice && (
-              <div className="field-data-notice" role="status" aria-live="polite">
-                <div className="field-data-notice-content">
-                  <CheckCircle2 size={15} aria-hidden="true" />
-                  <span>{fieldDataNotice}</span>
-                </div>
-                <button
-                  type="button"
-                  className="field-data-notice-close"
-                  onClick={() => setFieldDataNotice(null)}
-                  aria-label="Cerrar notificación"
-                >
-                  <X size={14} aria-hidden="true" />
-                </button>
-              </div>
-            )}
-
-            {activeTab === 'planificacion' && (
-              <>
-                {(authStatus === 'authenticated' || authStatus === 'demo') && selectedFieldId && campanaEnCurso && (
-                  <SeguimientoCampana
-                    nombreCultivo={CULTIVOS_CATALOGO[campanaEnCurso.cultivo as CultivoId]?.nombre ?? campanaEnCurso.cultivo}
-                    seguimiento={seguimiento}
-                    cargando={seguimientoCargando}
-                    aviso={seguimientoAviso}
-                    onReintentar={() => setSeguimientoReintento((n) => n + 1)}
-                    acciones={
-                      <AccionesCampana
-                        key={campanaEnCurso.id}
-                        nombreCultivo={CULTIVOS_CATALOGO[campanaEnCurso.cultivo as CultivoId]?.nombre ?? campanaEnCurso.cultivo}
-                        fechaSiembra={campanaEnCurso.fecha_inicio}
-                        onCerrar={handleCerrarCampana}
-                        onBorrar={handleBorrarCampana}
-                      />
-                    }
-                  />
-                )}
-                {(authStatus === 'authenticated' || authStatus === 'demo') && selectedFieldId && !campanaEnCurso && (
-                  <RegistrarSiembraForm onRegistrar={handleRegistrarSiembra} />
-                )}
-                <CampaignConfigPanel
-                  fieldName={selectedUserField?.nombre ?? null}
-                  isDrawingField={isDrawingNewField || editingPolygonField !== null}
-                  campana={campana}
-                  cultivoAnterior={cultivoAnterior}
-                  canPlan={isRotationReady}
-                  isPlanning={isSimulating}
-                  isHistoricalReady={isHistoricalReady}
-                  onChangeCampana={setCampana}
-                  onChangeCultivoAnterior={setCultivoAnterior}
-                  onPlan={handlePlan}
+        <PanelLote
+          titulo={dibujando && editingPolygonField ? editingPolygonField.nombre : currentLoteLabel}
+          hectareas={superficieHa}
+          coordenadas={(dibujando ? customPolygon.length >= 3 : selectedUserField) ? selectedCoords : null}
+          dibujando={dibujando}
+        >
+          {(authStatus === 'authenticated' || authStatus === 'demo') && selectedFieldId && !isDrawingNewField && campanaEnCurso && (
+            <SeguimientoCampana
+              nombreCultivo={CULTIVOS_CATALOGO[campanaEnCurso.cultivo as CultivoId]?.nombre ?? campanaEnCurso.cultivo}
+              seguimiento={seguimiento}
+              cargando={seguimientoCargando}
+              aviso={seguimientoAviso}
+              onReintentar={() => setSeguimientoReintento((n) => n + 1)}
+              acciones={
+                <AccionesCampana
+                  key={campanaEnCurso.id}
+                  nombreCultivo={CULTIVOS_CATALOGO[campanaEnCurso.cultivo as CultivoId]?.nombre ?? campanaEnCurso.cultivo}
+                  fechaSiembra={campanaEnCurso.fecha_inicio}
+                  onCerrar={handleCerrarCampana}
+                  onBorrar={handleBorrarCampana}
                 />
+              }
+            />
+          )}
+          {(authStatus === 'authenticated' || authStatus === 'demo') && selectedFieldId && !isDrawingNewField && !campanaEnCurso && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">¿El lote ya está sembrado?</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => setRegistrandoSiembra(true)}>
+                <Sprout aria-hidden="true" />
+                Registrar siembra
+              </Button>
+            </div>
+          )}
+          <CampaignConfigPanel
+            campana={campana}
+            cultivoAnterior={cultivoAnterior}
+            canPlan={isRotationReady}
+            isPlanning={isSimulating}
+            isHistoricalReady={isHistoricalReady}
+            onChangeCampana={setCampana}
+            onChangeCultivoAnterior={setCultivoAnterior}
+            onPlan={handlePlan}
+          />
 
-                {hasPlanned && avisoDatos && (
-                  <AvisoEstadoDatos
-                    estado={avisoDatos}
-                    onReintentar={() => setReintentoSimulacion((n) => n + 1)}
-                  />
-                )}
+          {hasPlanned && avisoDatos && (
+            <AvisoEstadoDatos
+              estado={avisoDatos}
+              onReintentar={() => setReintentoSimulacion((n) => n + 1)}
+            />
+          )}
 
-                {hasPlanned && isSimulating && !simulationResult && (
-                  <section
-                    className="panel-section skeleton-card"
-                    aria-busy="true"
-                    aria-label="Calculando estrategia de rotación"
-                  >
-                    <div className="skeleton-line short" />
-                    <div className="skeleton-line title" />
-                    <div className="skeleton-box" />
-                    <div className="skeleton-line" />
-                  </section>
-                )}
+          {hasPlanned && isSimulating && !simulationResult && (
+            <div aria-busy="true" aria-label="Calculando estrategia de rotación" className="flex flex-col gap-4">
+              <Skeleton className="h-72 w-full" />
+              <Skeleton className="h-40 w-full" />
+            </div>
+          )}
 
-                {hasPlanned && !isSimulating && simulationError && (
-                  <RecommendationPanel
-                    recomendacion={null}
-                    ranking={[]}
-                    errorMessage={simulationError}
-                    onRetry={() => setSimulationRetryCount((c) => c + 1)}
-                  />
-                )}
+          {hasPlanned && !isSimulating && simulationError && (
+            <RecommendationPanel
+              recomendacion={null}
+              ranking={[]}
+              errorMessage={simulationError}
+              onRetry={() => setSimulationRetryCount((c) => c + 1)}
+            />
+          )}
 
-                {hasPlanned && simulationResult && (
-                  <>
-                    <RecommendationPanel
-                      recomendacion={simulationResult.recomendacion_principal}
-                      ranking={simulationResult.ranking_cultivos}
-                      advertencias={humanizeAgronomicWarnings([
-                        simulationResult.advertencias,
-                        !isDrawingNewField && editingPolygonField === null
-                          ? selectedUserField?.suelo_advertencias
-                          : undefined,
-                        !isDrawingNewField && editingPolygonField === null
-                          ? selectedUserField?.topo_advertencias
-                          : undefined,
-                      ])}
-                      isWhatIfActive={isWhatIfActive}
-                      faseEnso={simulationResult.fase_enso}
-                      departamento={simulationResult.departamento_referencia}
-                      analisisObjetivos={simulationResult.analisis_objetivos}
-                      resumenObjetivos={simulationResult.resumen_objetivos}
-                    />
-
-                    {avisoDatos?.tipo === 'sin_conexion' ? (
-                      <section className="panel-section what-if-sin-conexion">
-                        <p>Se necesita conexión para simular escenarios.</p>
-                      </section>
-                    ) : (
-                      <WhatIfPanel
-                        whatIf={whatIf}
-                        aguaRaicesRealPct={
-                          telemetriaReal?.indice_humedad_radicular_pct ?? null
-                        }
-                        onChangeWhatIf={setWhatIf}
-                        onResetWhatIf={handleResetWhatIf}
-                      />
-                    )}
-                  </>
-                )}
-              </>
-            )}
-
-            {activeTab === 'info_general' && (
-              <TelemetryCards
-                loteLabel={currentLoteLabel}
-                isFieldAssigned={Boolean(selectedUserField)}
-                telemetria={telemetriaReal}
-                perfilSuelo={
-                  simulationResult?.perfil_suelo ??
-                  fieldTelemetry?.perfil_suelo ??
-                  getStoredSoilFromField(selectedUserField)
-                }
-                topografia={
-                  fieldTelemetry?.topografia_srtm ??
-                  getStoredTopoFromField(selectedUserField)
-                }
+          {hasPlanned && simulationResult && (
+            <>
+              <RecommendationPanel
+                recomendacion={simulationResult.recomendacion_principal}
+                ranking={simulationResult.ranking_cultivos}
                 advertencias={humanizeAgronomicWarnings([
+                  simulationResult.advertencias,
                   !isDrawingNewField && editingPolygonField === null
                     ? selectedUserField?.suelo_advertencias
                     : undefined,
                   !isDrawingNewField && editingPolygonField === null
                     ? selectedUserField?.topo_advertencias
                     : undefined,
-                  fieldTelemetry?.advertencias,
-                  simulationResult?.advertencias,
                 ])}
-                latestCampaign={latestFieldCampaign}
-                isLoading={isTelemetryLoading && !simulationResult}
-                errorMessage={!simulationResult ? telemetryError : null}
-                onRetry={() => setTelemetryRetryCount((c) => c + 1)}
-                isRetryingFieldData={
-                  selectedUserField?.reintento_en_curso === true &&
-                  !isDrawingNewField &&
-                  editingPolygonField === null
-                }
+                isWhatIfActive={isWhatIfActive}
+                faseEnso={simulationResult.fase_enso}
+                departamento={simulationResult.departamento_referencia}
+                analisisObjetivos={simulationResult.analisis_objetivos}
+                resumenObjetivos={simulationResult.resumen_objetivos}
               />
-            )}
 
-            {activeTab === 'historico' && (
-              <Suspense
-                fallback={
-                  <section className="panel-section skeleton-card" aria-busy="true">
-                    <div className="skeleton-line short" />
-                    <div className="skeleton-line title" />
-                    <div className="skeleton-box" />
-                  </section>
-                }
-              >
-                <HistoricalPanel
-                  loteLabel={currentLoteLabel}
-                  historial={historial}
-                  cargando={historialCargando}
-                  aviso={historialAviso}
-                  onReintentar={() => setHistorialReintento((n) => n + 1)}
-                  selectedYear={historicalYear}
-                  selectedMetric={historicalMetric}
-                  onChangeYear={setHistoricalYear}
-                  onChangeMetric={setHistoricalMetric}
-                  nombreCultivo={(id) => CULTIVOS_CATALOGO[id as CultivoId]?.nombre ?? id}
+              {avisoDatos?.tipo === 'sin_conexion' ? (
+                <Seccion titulo="Simulación de escenarios">
+                  <p className="text-sm text-muted-foreground">Se necesita conexión para simular escenarios.</p>
+                </Seccion>
+              ) : (
+                <WhatIfPanel
+                  whatIf={whatIf}
+                  aguaRaicesRealPct={
+                    telemetriaReal?.indice_humedad_radicular_pct ?? null
+                  }
+                  onChangeWhatIf={setWhatIf}
+                  onResetWhatIf={handleResetWhatIf}
                 />
-              </Suspense>
-            )}
-          </div>
-        </aside>
+              )}
+            </>
+          )}
+        </PanelLote>
+        <RegistrarSiembraDialog
+          abierto={registrandoSiembra}
+          onAbiertoChange={setRegistrandoSiembra}
+          onRegistrar={handleRegistrarSiembra}
+        />
       </main>
       )}
 

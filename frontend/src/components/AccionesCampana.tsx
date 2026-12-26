@@ -1,6 +1,11 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Trash2, Wheat } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { diaMes } from '../utils/lenguajeProductor'
+import { Aviso } from './Aviso'
 
 export interface DatosCierre {
   fechaFin: string
@@ -40,12 +45,13 @@ export function AccionesCampana({ nombreCultivo, fechaSiembra, onCerrar, onBorra
   const rindeValido = rindeNum === null || (Number.isFinite(rindeNum) && rindeNum >= 0 && rindeNum <= 250)
   const fechaValida = fechaFin !== '' && fechaFin >= fechaSiembra && fechaFin <= hoy
 
-  const ejecutar = async (accion: () => Promise<void>) => {
+  const ejecutar = async (accion: () => Promise<void>, confirmacion: string) => {
     setEnviando(true)
     setError(null)
     try {
       await accion()
       setModo('nada')
+      toast.success(confirmacion)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No fue posible guardar el cambio.')
     } finally {
@@ -53,7 +59,7 @@ export function AccionesCampana({ nombreCultivo, fechaSiembra, onCerrar, onBorra
     }
   }
 
-  const cerrar = (e: React.FormEvent) => {
+  const cerrar = (e: FormEvent) => {
     e.preventDefault()
     if (!fechaValida || !rindeValido) return
     void ejecutar(() =>
@@ -61,108 +67,123 @@ export function AccionesCampana({ nombreCultivo, fechaSiembra, onCerrar, onBorra
         fechaFin,
         rindeKgHa: rindeNum === null ? null : Math.round(rindeNum * 100),
         notas: notas.trim() === '' ? null : notas.trim(),
-      })
+      }),
+      `Campaña de ${nombreCultivo} cerrada.`
     )
   }
 
-  if (modo === 'cerrar') {
-    return (
-      <form className="seg-form seg-acciones-form" onSubmit={cerrar}>
-        <p className="seg-invitacion">
-          <strong>Cerrar la campaña de {nombreCultivo}</strong>
-        </p>
-        <label>
-          <span>Fecha de cosecha</span>
-          <input
-            type="date"
-            value={fechaFin}
-            min={fechaSiembra}
-            max={hoy}
-            onChange={(e) => setFechaFin(e.target.value)}
-            required
-          />
-        </label>
-        {fechaFin !== '' && !fechaValida && (
-          <p className="seg-error">
-            La cosecha tiene que ser entre la siembra ({diaMes(fechaSiembra)}) y hoy.
-          </p>
-        )}
-        <label>
-          <span>Rinde cosechado (qq/ha) — opcional</span>
-          <input
-            type="number"
-            inputMode="decimal"
-            min={0}
-            max={250}
-            step={0.5}
-            value={rindeQq}
-            onChange={(e) => setRindeQq(e.target.value)}
-            placeholder="Ej.: 32"
-          />
-        </label>
-        <p className="seg-ayuda">
-          Con el rinde real de tu lote el sistema puede comparar lo que esperaba con lo que pasó y aprender de tu campo.
-        </p>
-        {!rindeValido && <p className="seg-error">El rinde tiene que ser un número entre 0 y 250 qq/ha.</p>}
-        <label>
-          <span>Notas — opcional</span>
-          <textarea
-            rows={2}
-            maxLength={1000}
-            value={notas}
-            onChange={(e) => setNotas(e.target.value)}
-            placeholder="Ej.: granizo en febrero, se resembró una parte"
-          />
-        </label>
-        {error && <p className="seg-error">{error}</p>}
-        <div className="seg-form-acciones">
-          <button type="button" className="detail-link-btn" onClick={() => setModo('nada')} disabled={enviando}>
-            Cancelar
-          </button>
-          <button type="submit" className="aviso-reintentar" disabled={!fechaValida || !rindeValido || enviando}>
-            <Wheat size={14} aria-hidden="true" />
-            <span>{enviando ? 'Guardando…' : 'Cerrar campaña'}</span>
-          </button>
-        </div>
-      </form>
-    )
+  const abrir = (nuevo: 'cerrar' | 'borrar') => {
+    setError(null)
+    setModo(nuevo)
   }
-
-  if (modo === 'borrar') {
-    return (
-      <div className="seg-confirmar" role="alertdialog" aria-label="Confirmar borrado de la siembra">
-        <p>
-          ¿Borrar la siembra de <strong>{nombreCultivo}</strong> del {diaMes(fechaSiembra)}? Se borra también su
-          seguimiento. No se puede deshacer.
-        </p>
-        {error && <p className="seg-error">{error}</p>}
-        <div className="seg-form-acciones">
-          <button type="button" className="detail-link-btn" onClick={() => setModo('nada')} disabled={enviando}>
-            Cancelar
-          </button>
-          <button
-            type="button"
-            className="aviso-reintentar seg-boton-peligro"
-            onClick={() => void ejecutar(onBorrar)}
-            disabled={enviando}
-          >
-            <Trash2 size={14} aria-hidden="true" />
-            <span>{enviando ? 'Borrando…' : 'Sí, borrar'}</span>
-          </button>
-        </div>
-      </div>
-    )
+  const alCambiar = (abierto: boolean) => {
+    if (!abierto && !enviando) setModo('nada')
   }
 
   return (
-    <div className="seg-acciones">
-      <button type="button" className="aviso-reintentar" onClick={() => setModo('cerrar')}>
-        <Wheat size={14} aria-hidden="true" />
-        <span>Cerrar campaña (ya cosechada)</span>
-      </button>
-      <button type="button" className="detail-link-btn seg-link-peligro" onClick={() => setModo('borrar')}>
-        <Trash2 size={13} aria-hidden="true" /> Borrar siembra
-      </button>
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" variant="outline" size="sm" onClick={() => abrir('cerrar')}>
+        <Wheat aria-hidden="true" />
+        Cerrar campaña
+      </Button>
+      <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => abrir('borrar')}>
+        <Trash2 aria-hidden="true" />
+        Borrar siembra
+      </Button>
+
+      <Dialog open={modo === 'cerrar'} onOpenChange={alCambiar}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cerrar la campaña de {nombreCultivo}</DialogTitle>
+            <DialogDescription>
+              Con el rinde real del lote se puede comparar lo esperado con lo que pasó.
+            </DialogDescription>
+          </DialogHeader>
+          <form className="flex flex-col gap-4" onSubmit={cerrar}>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Fecha de cosecha
+              <Input
+                type="date"
+                value={fechaFin}
+                min={fechaSiembra}
+                max={hoy}
+                onChange={(e) => setFechaFin(e.target.value)}
+                aria-invalid={fechaFin !== '' && !fechaValida}
+                required
+              />
+              {fechaFin !== '' && !fechaValida && (
+                <span className="font-normal text-destructive" role="alert">
+                  La cosecha tiene que ser entre la siembra ({diaMes(fechaSiembra)}) y hoy.
+                </span>
+              )}
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Rinde cosechado en qq/ha (opcional)
+              <Input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={250}
+                step={0.5}
+                value={rindeQq}
+                onChange={(e) => setRindeQq(e.target.value)}
+                aria-invalid={!rindeValido}
+                placeholder="Ej.: 32"
+              />
+              {!rindeValido && (
+                <span className="font-normal text-destructive" role="alert">
+                  El rinde tiene que ser un número entre 0 y 250 qq/ha.
+                </span>
+              )}
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Notas (opcional)
+              <textarea
+                rows={2}
+                maxLength={1000}
+                value={notas}
+                onChange={(e) => setNotas(e.target.value)}
+                placeholder="Ej.: granizo en febrero, se resembró una parte"
+                className="w-full rounded-md border border-input bg-card px-3 py-2 text-sm font-normal outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              />
+            </label>
+            {error && <Aviso tono="error">{error}</Aviso>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setModo('nada')} disabled={enviando}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="action" disabled={!fechaValida || !rindeValido || enviando}>
+                {enviando ? 'Guardando…' : 'Cerrar campaña'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={modo === 'borrar'} onOpenChange={alCambiar}>
+        <DialogContent role="alertdialog">
+          <DialogHeader>
+            <DialogTitle>¿Borrar la siembra de {nombreCultivo}?</DialogTitle>
+            <DialogDescription>
+              Es la del {diaMes(fechaSiembra)}. Se borra también su seguimiento y no se puede deshacer.
+            </DialogDescription>
+          </DialogHeader>
+          {error && <Aviso tono="error">{error}</Aviso>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setModo('nada')} disabled={enviando}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void ejecutar(onBorrar, `Siembra de ${nombreCultivo} borrada.`)}
+              disabled={enviando}
+            >
+              {enviando ? 'Borrando…' : 'Sí, borrar'}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

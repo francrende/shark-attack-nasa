@@ -370,6 +370,15 @@ export interface TotalGasto {
   cantidad: number
 }
 
+/** Un dato que conviene tener cargado en el lote, y si ya está. */
+export interface ItemCarga {
+  codigo: 'superficie' | 'analisis_suelo' | 'campanas' | 'rindes' | 'labores' | 'lluvias' | 'gastos'
+  titulo: string
+  /** Por qué conviene cargarlo; null si ya está. */
+  detalle: string | null
+  completo: boolean
+}
+
 /** GET /api/v1/fields/{id}/ficha: todo lo cargado del lote en una sola respuesta. */
 export interface FichaLoteResponse {
   lote: UserField
@@ -383,7 +392,10 @@ export interface FichaLoteResponse {
   gastos: { totales: TotalGasto[]; ultimos: Gasto[] }
   registros: { por_tipo: Record<string, number>; ultimos: RegistroLibre[] }
   cantidades: Record<string, number>
+  /** Las frases de los ítems pendientes de `carga`. */
   datos_faltantes: string[]
+  /** Falta si el backend es anterior a este campo. */
+  carga?: ItemCarga[]
   advertencias: string[]
 }
 
@@ -846,10 +858,23 @@ export interface CampanaHistorial {
   cosechas_lote: CosechaLote[]
 }
 
+export interface MesSatelital {
+  /** "AAAA-MM". */
+  mes: string
+  /** false para el mes en curso o con días sin dato. */
+  completo: boolean
+  lluvia_mm: number | null
+  lluvia_normal_mm: number | null
+  agua_raices_pct: number | null
+  agua_raices_normal_pct: number | null
+}
+
 export interface HistorialResponse {
   ubicacion: Coordenadas
   departamento_referencia: DepartamentoReferencia | null
   normales: { lluvia_mm: number | null; agua_raices_pct: number | null; campanas_completas: number }
   campanas: CampanaHistorial[]
+  /** Últimos 12 meses, del más viejo al actual. Falta si el backend es anterior a este dato. */
+  ultimos_meses?: MesSatelital[]
   advertencias: string[]
 }

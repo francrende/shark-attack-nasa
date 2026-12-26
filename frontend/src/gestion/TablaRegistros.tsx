@@ -1,5 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Pencil, Plus, RotateCw, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { NotebookPen, Pencil, Plus, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Aviso } from '@/components/Aviso'
+import { EstadoVacio } from '@/components/EstadoVacio'
+import { Seccion } from '@/components/Seccion'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Skeleton } from '@/components/ui/skeleton'
 import type { FieldCampaign } from '../types/api'
 import {
   borrarRegistro,
@@ -11,12 +18,15 @@ import {
 import { formatHumanDate, formatMonto, formatNumero } from '../utils/formatters'
 import { etiquetaOpcion, type ColumnaTabla, type DefinicionRegistro } from './definiciones'
 import { FormularioRegistro } from './FormularioRegistro'
+import { TablaDatos, type ColumnaDatos, type ValorOrdenable } from './TablaDatos'
 
 interface Props {
   definicion: DefinicionRegistro
   token: string
   fieldId: string
   campanas: FieldCampaign[]
+  /** Abre el formulario al entrar (cuando se llega desde «Cargar»). */
+  abrirFormulario?: boolean
   /** Avisa que cambiaron los datos, para recargar la ficha. */
   onCambio: () => void
 }
@@ -24,6 +34,7 @@ interface Props {
 function celda(columna: ColumnaTabla, registro: RegistroGuardado): string {
   const valor = registro[columna.clave]
   if (valor === null || valor === undefined || valor === '') return '—'
+  if (columna.texto) return columna.texto(registro)
   switch (columna.formato) {
     case 'fecha':
       return formatHumanDate(String(valor))
@@ -40,12 +51,18 @@ function celda(columna: ColumnaTabla, registro: RegistroGuardado): string {
   }
 }
 
-export function TablaRegistros({ definicion, token, fieldId, campanas, onCambio }: Props) {
+function valorDeOrden(columna: ColumnaTabla, registro: RegistroGuardado): ValorOrdenable {
+  const valor = registro[columna.clave]
+  if (valor === null || valor === undefined || valor === '') return null
+  if (columna.formato === 'numero' || columna.formato === 'monto') return Number(valor)
+  return columna.formato === 'opcion' ? celda(columna, registro) : String(valor)
+}
+
+export function TablaRegistros({ definicion, token, fieldId, campanas, abrirFormulario = false, onCambio }: Props) {
   const [registros, setRegistros] = useState<RegistroGuardado[] | null>(null)
   const [errorCarga, setErrorCarga] = useState<string | null>(null)
-  const [formulario, setFormulario] = useState<'nuevo' | RegistroGuardado | null>(null)
+  const [formulario, setFormulario] = useState<'nuevo' | RegistroGuardado | null>(abrirFormulario ? 'nuevo' : null)
   const [confirmarBorrado, setConfirmarBorrado] = useState<string | null>(null)
-  const [aviso, setAviso] = useState<string | null>(null)
 
   const cargar = useCallback(() => {
     listarRegistros(token, fieldId, definicion.ruta)
@@ -62,13 +79,27 @@ export function TablaRegistros({ definicion, token, fieldId, campanas, onCambio 
     cargar()
   }, [cargar])
 
+  const columnas = useMemo<ColumnaDatos<RegistroGuardado>[]>(
+    () =>
+      definicion.columnas.map((c) => ({
+        id: c.clave,
+        titulo: c.etiqueta,
+        numerica: c.formato === 'numero' || c.formato === 'monto',
+        // Pesos y dólares no se comparan entre sí: el monto no se ordena.
+        orden: c.formato === 'monto' ? undefined : (r) => valorDeOrden(c, r),
+        celda: (r) => celda(c, r),
+      })),
+    [definicion]
+  )
+
   const guardar = async (datos: Record<string, unknown>) => {
-    const guardado =
-      formulario && formulario !== 'nuevo'
-        ? await editarRegistro(token, fieldId, definicion.ruta, formulario.id, datos)
-        : await crearRegistro(token, fieldId, definicion.ruta, datos)
-    setAviso(typeof guardado.aviso === 'string' ? guardado.aviso : null)
+    const editado = formulario !== null && formulario !== 'nuevo' ? formulario : null
+    const guardado = editado
+      ? await editarRegistro(token, fieldId, definicion.ruta, editado.id, datos)
+      : await crearRegistro(token, fieldId, definicion.ruta, datos)
     setFormulario(null)
+    toast.success(editado ? 'Se guardaron los cambios.' : 'Se guardó el dato.')
+    if (typeof guardado.aviso === 'string') toast.warning(guardado.aviso, { duration: 10_000 })
     cargar()
     onCambio()
   }
@@ -77,125 +108,96 @@ export function TablaRegistros({ definicion, token, fieldId, campanas, onCambio 
     try {
       await borrarRegistro(token, fieldId, definicion.ruta, id)
       setConfirmarBorrado(null)
+      toast.success('Se borró el dato.')
       cargar()
       onCambio()
     } catch (err) {
-      setErrorCarga(err instanceof Error ? err.message : 'No fue posible borrar el dato.')
+      toast.error(err instanceof Error ? err.message : 'No fue posible borrar el dato.')
     }
   }
 
+  const botonAgregar = (
+    <Button type="button" variant="secondary" size="sm" onClick={() => setFormulario('nuevo')}>
+      <Plus aria-hidden="true" />
+      Agregar {definicion.singular}
+    </Button>
+  )
+  const hayRegistros = registros !== null && registros.length > 0
+
   return (
-    <section className="gestion-seccion" aria-label={definicion.titulo}>
-      <div className="gestion-seccion-encabezado">
-        <h3>{definicion.titulo}</h3>
-        {!formulario && (
-          <button type="button" className="gestion-btn-agregar" onClick={() => { setAviso(null); setFormulario('nuevo') }}>
-            <Plus size={15} aria-hidden="true" />
-            <span>Agregar {definicion.singular}</span>
-          </button>
-        )}
-      </div>
-
-      {formulario && (
-        <FormularioRegistro
-          key={formulario === 'nuevo' ? 'nuevo' : formulario.id}
-          definicion={definicion}
-          campanas={campanas}
-          registro={formulario === 'nuevo' ? null : formulario}
-          onGuardar={guardar}
-          onCancelar={() => setFormulario(null)}
-        />
-      )}
-
-      {aviso && (
-        <p className="gestion-aviso" role="status">
-          {aviso}
-        </p>
-      )}
-
+    <Seccion titulo={definicion.titulo} accion={hayRegistros ? botonAgregar : undefined}>
       {errorCarga && (
-        <div className="gestion-error-bloque" role="alert">
-          <span>{errorCarga}</span>
-          <button type="button" className="gestion-btn-secundario" onClick={cargar}>
-            <RotateCw size={14} aria-hidden="true" />
-            <span>Reintentar</span>
-          </button>
-        </div>
+        <Aviso tono="error" onReintentar={cargar}>
+          {errorCarga}
+        </Aviso>
       )}
 
       {registros === null && !errorCarga && (
-        <div className="gestion-skeleton" aria-hidden="true">
-          <span />
-          <span />
-          <span />
+        <div className="flex flex-col gap-2" aria-busy="true" aria-label={`Cargando ${definicion.titulo.toLowerCase()}`}>
+          <Skeleton className="h-6" />
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
         </div>
       )}
 
-      {registros !== null && registros.length === 0 && !formulario && (
-        <p className="gestion-vacio">{definicion.vacio}</p>
+      {registros?.length === 0 && (
+        <EstadoVacio Icono={NotebookPen} accion={botonAgregar}>
+          {definicion.vacio}
+        </EstadoVacio>
       )}
 
-      {registros !== null && registros.length > 0 && (
-        <div className="gestion-tabla-wrap">
-          <table className="gestion-tabla">
-            <thead>
-              <tr>
-                {definicion.columnas.map((c) => (
-                  <th key={c.clave} scope="col">
-                    {c.etiqueta}
-                  </th>
-                ))}
-                <th scope="col">
-                  <span className="sr-only">Acciones</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {registros.map((r) => (
-                <tr key={r.id}>
-                  {definicion.columnas.map((c) => (
-                    <td key={c.clave} className={c.formato === 'numero' || c.formato === 'monto' ? 'numero' : undefined}>
-                      {celda(c, r)}
-                    </td>
-                  ))}
-                  <td className="gestion-acciones-fila">
-                    {confirmarBorrado === r.id ? (
-                      <>
-                        <span>¿Borrar?</span>
-                        <button type="button" className="gestion-btn-peligro" onClick={() => borrar(r.id)}>
-                          Borrar
-                        </button>
-                        <button type="button" className="gestion-btn-secundario" onClick={() => setConfirmarBorrado(null)}>
-                          No
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          className="gestion-btn-icono"
-                          aria-label={`Editar ${definicion.singular} del ${celda({ clave: 'fecha', etiqueta: '', formato: 'fecha' }, r)}`}
-                          onClick={() => { setAviso(null); setFormulario(r) }}
-                        >
-                          <Pencil size={15} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="gestion-btn-icono"
-                          aria-label={`Borrar ${definicion.singular} del ${celda({ clave: 'fecha', etiqueta: '', formato: 'fecha' }, r)}`}
-                          onClick={() => setConfirmarBorrado(r.id)}
-                        >
-                          <Trash2 size={15} aria-hidden="true" />
-                        </button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {hayRegistros && (
+        <TablaDatos
+          etiqueta={definicion.titulo}
+          columnas={columnas}
+          filas={registros}
+          idDe={(r) => r.id}
+          acciones={(r) => {
+            const cual = `${definicion.singular} del ${formatHumanDate(r.fecha)}`
+            return confirmarBorrado === r.id ? (
+              <>
+                <span className="text-sm font-medium">¿Borrar?</span>
+                <Button type="button" variant="destructive" size="sm" onClick={() => borrar(r.id)}>
+                  Borrar
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmarBorrado(null)}>
+                  Cancelar
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={`Editar ${cual}`} onClick={() => setFormulario(r)}>
+                  <Pencil aria-hidden="true" />
+                </Button>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={`Borrar ${cual}`} onClick={() => setConfirmarBorrado(r.id)}>
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </>
+            )
+          }}
+        />
       )}
-    </section>
+
+      <Dialog open={formulario !== null} onOpenChange={(abierto) => !abierto && setFormulario(null)}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {formulario === 'nuevo' ? 'Agregar' : 'Editar'} {definicion.singular}
+            </DialogTitle>
+            <DialogDescription>Los datos con * son obligatorios.</DialogDescription>
+          </DialogHeader>
+          {formulario && (
+            <FormularioRegistro
+              definicion={definicion}
+              campanas={campanas}
+              registro={formulario === 'nuevo' ? null : formulario}
+              ultimo={registros?.[0]}
+              onGuardar={guardar}
+              onCancelar={() => setFormulario(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </Seccion>
   )
 }

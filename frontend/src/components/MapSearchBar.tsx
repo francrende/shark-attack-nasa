@@ -6,7 +6,9 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react'
-import { Loader2, MapPin, MoreVertical, Search, X } from 'lucide-react'
+import { Loader2, MapPin, Search, Settings2, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import {
   isCoordinateOutsideArgentina,
   parseCoordinateQuery,
@@ -16,14 +18,12 @@ import {
 
 interface MapSearchBarProps {
   selectedProvinces: string[]
-  isMapSettingsOpen: boolean
   onOpenMapSettings: () => void
   onSelectLocation: (result: MapSearchResult) => void
 }
 
 export function MapSearchBar({
   selectedProvinces,
-  isMapSettingsOpen,
   onOpenMapSettings,
   onSelectLocation,
 }: MapSearchBarProps) {
@@ -240,27 +240,21 @@ export function MapSearchBar({
     (isSearching || searchError !== null || results.length > 0 || hasSearched)
 
   return (
-    <div ref={containerRef} className="map-search-wrap">
+    <div ref={containerRef} className="relative w-full sm:w-72">
       <form
-        className="map-search-pill"
+        className="flex h-10 items-center rounded-md bg-popover pr-1 pl-1 shadow-md focus-within:ring-[3px] focus-within:ring-ring/50 pointer-coarse:h-12"
         role="search"
         aria-label="Buscar ubicaciones en el mapa"
         onSubmit={handleSubmit}
       >
-        <button
-          type="button"
-          className={`map-search-menu-btn ${isMapSettingsOpen ? 'active' : ''}`}
-          onClick={onOpenMapSettings}
-          title="Campos y expandir mapa"
-          aria-label="Campos y expandir mapa"
-        >
-          <MoreVertical size={16} aria-hidden="true" />
-        </button>
-
+        <Button type="submit" variant="ghost" size="icon-sm" aria-label="Buscar ubicación" title="Buscar ubicación">
+          {isSearching ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Search aria-hidden="true" />}
+        </Button>
         <input
           ref={inputRef}
           type="text"
-          className="map-search-input"
+          role="combobox"
+          className="min-w-0 flex-1 bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
           value={query}
           onChange={(event) => {
             const nextVal = event.target.value
@@ -282,84 +276,65 @@ export function MapSearchBar({
             }
           }}
           onKeyDown={handleInputKeyDown}
-          placeholder="Buscar en Argentina..."
+          placeholder="Localidad o coordenadas"
           aria-label="Buscar localidad o coordenadas en Argentina"
           aria-expanded={showDropdown}
+          aria-controls="resultados-ubicacion"
+          aria-activedescendant={showDropdown && results[activeIndex] ? `ubicacion-${activeIndex}` : undefined}
           aria-autocomplete="list"
         />
-
         {query.length > 0 && (
-          <button
-            type="button"
-            className="map-search-clear-btn"
-            onClick={handleClear}
-            aria-label="Limpiar búsqueda"
-            title="Limpiar búsqueda"
-          >
-            <X size={13} aria-hidden="true" />
-          </button>
+          <Button type="button" variant="ghost" size="icon-sm" onClick={handleClear} aria-label="Limpiar búsqueda" title="Limpiar búsqueda">
+            <X aria-hidden="true" />
+          </Button>
         )}
-
-        <button
-          type="submit"
-          className="map-search-submit-btn"
-          aria-label="Buscar ubicación"
-          title="Buscar ubicación"
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={onOpenMapSettings}
+          aria-label="Administrar campos y provincias"
+          title="Administrar campos y provincias"
         >
-          {isSearching ? (
-            <Loader2 size={15} className="province-spin" aria-hidden="true" />
-          ) : (
-            <Search size={15} aria-hidden="true" />
-          )}
-        </button>
+          <Settings2 aria-hidden="true" />
+        </Button>
       </form>
 
       {showDropdown && (
         <div
-          className="map-search-dropdown"
+          id="resultados-ubicacion"
+          className="absolute inset-x-0 top-full z-10 mt-1 max-h-72 overflow-y-auto rounded-md bg-popover p-1 text-sm shadow-md"
           role="listbox"
           aria-label="Resultados de ubicación"
         >
-          {isSearching && (
-            <div className="map-search-status">Buscando ubicaciones...</div>
-          )}
-
+          {isSearching && <p className="px-3 py-2 text-muted-foreground">Buscando ubicaciones…</p>}
           {!isSearching && searchError && (
-            <div className="map-search-status error" role="alert">
+            <p className="px-3 py-2 text-destructive" role="alert">
               {searchError}
-            </div>
+            </p>
           )}
-
-          {!isSearching &&
-            !searchError &&
-            hasSearched &&
-            results.length === 0 && (
-              <div className="map-search-status">
-                No se encontraron ubicaciones en Argentina.
-              </div>
-            )}
-
+          {!isSearching && !searchError && hasSearched && results.length === 0 && (
+            <p className="px-3 py-2 text-muted-foreground">No se encontraron ubicaciones en Argentina.</p>
+          )}
           {!isSearching &&
             !searchError &&
             results.map((item, idx) => (
               <button
                 key={item.id}
+                id={`ubicacion-${idx}`}
                 type="button"
                 role="option"
                 aria-selected={idx === activeIndex}
-                className={`map-search-option ${idx === activeIndex ? 'active' : ''}`}
+                className={cn(
+                  'flex w-full cursor-pointer items-start gap-2 rounded-sm px-3 py-2 text-left hover:bg-accent',
+                  idx === activeIndex && 'bg-accent'
+                )}
                 onClick={() => handleChooseResult(item)}
               >
-                <MapPin
-                  size={14}
-                  className="map-search-option-icon"
-                  aria-hidden="true"
-                />
-                <span className="map-search-option-text">
-                  <span className="map-search-option-title">{item.label}</span>
-                  <span className="map-search-option-sub">
-                    {item.secondaryLabel}
-                  </span>
+                <MapPin size={14} className="mt-0.5 shrink-0 text-earth-brown" aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{item.label}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{item.secondaryLabel}</span>
                 </span>
               </button>
             ))}
