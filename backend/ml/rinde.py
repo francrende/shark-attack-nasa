@@ -22,7 +22,7 @@ REDONDEO_KG = 50.0
 PUNTAJE_NORMAL = 50.0
 
 MOTIVO_SIN_MAGYP = "No hay rindes históricos de MAGyP para este cultivo."
-MOTIVO_FUERA_DE_COBERTURA = "Tu lote está fuera de la zona con datos de rinde (región pampeana)."
+MOTIVO_FUERA_DE_COBERTURA = "El lote está fuera de la zona con datos de rinde (región pampeana)."
 MOTIVO_SIN_UBICACION = "No se indicó la ubicación del lote."
 
 

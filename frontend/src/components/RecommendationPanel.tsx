@@ -366,7 +366,7 @@ function FilaCultivo({
             fase={faseEnso}
             departamento={departamento}
           />
-          <Medidor etiqueta="Aporte al suelo y la rotación" lectura={aporteSuelo.texto} pct={suelo} color="suelo" />
+          <Medidor etiqueta="Aporte al suelo y la rotación" lectura={aporteSuelo.texto} pct={suelo} color={aporteSuelo.nivel === 'neutro' ? 'medio' : aporteSuelo.nivel} />
 
           <BotonDetalle abierto={masInfo} onCambiar={() => setMasInfo((v) => !v)}>
             {masInfo ? 'Ver menos' : 'Por qué este puesto'}

@@ -75,19 +75,22 @@ function formatRotationCondition(condRaw: string): string {
   return map[condRaw] ?? condRaw.replace(/_/g, ' ')
 }
 
+type NivelBarra = 'bueno' | 'medio' | 'malo'
+
 function getHeatRiskMeaning(riesgoRaw: string): {
   label: string
   percent: number
+  nivel: NivelBarra
 } {
   const lower = riesgoRaw.toLowerCase()
   if (lower === 'critico' || lower === 'extremo') {
-    return { label: 'Riesgo muy alto', percent: 92 }
+    return { label: 'Riesgo muy alto', percent: 92, nivel: 'malo' }
   }
-  if (lower === 'alto') return { label: 'Riesgo alto', percent: 76 }
+  if (lower === 'alto') return { label: 'Riesgo alto', percent: 76, nivel: 'malo' }
   if (lower === 'medio' || lower === 'moderado') {
-    return { label: 'Riesgo medio', percent: 48 }
+    return { label: 'Riesgo medio', percent: 48, nivel: 'medio' }
   }
-  return { label: 'Riesgo bajo', percent: 24 }
+  return { label: 'Riesgo bajo', percent: 24, nivel: 'bueno' }
 }
 
 const VAN_BEMMELEN_FACTOR = 1.724
@@ -111,10 +114,10 @@ function getOrganicMatterPct(
   return null
 }
 
-function getOrganicMatterMeaning(moPct: number): string {
-  if (moPct < 2.9) return 'Baja fertilidad'
-  if (moPct < 3.5) return 'Nivel medio'
-  return 'Suelo bien nutrido'
+function getOrganicMatterMeaning(moPct: number): { label: string; nivel: NivelBarra } {
+  if (moPct < 2.9) return { label: 'Baja fertilidad', nivel: 'malo' }
+  if (moPct < 3.5) return { label: 'Nivel medio', nivel: 'medio' }
+  return { label: 'Suelo bien nutrido', nivel: 'bueno' }
 }
 
 function conUnDecimal(valor: number): string {
@@ -282,14 +285,14 @@ export function TelemetryCards({
           etiqueta="Riesgo de golpe de calor"
           lectura={heatInfo?.label ?? null}
           pct={heatInfo?.percent ?? 0}
-          color="suelo"
+          color={heatInfo?.nivel ?? 'medio'}
           ayuda="Días muy calurosos en el momento crítico del cultivo."
         />
         <Medidor
           etiqueta="Materia orgánica del suelo"
-          lectura={moPct !== null ? `${conUnDecimal(moPct)}% · ${getOrganicMatterMeaning(moPct)}` : null}
+          lectura={moPct !== null ? `${conUnDecimal(moPct)}% · ${getOrganicMatterMeaning(moPct).label}` : null}
           pct={moNormPct}
-          color="suelo"
+          color={moPct !== null ? getOrganicMatterMeaning(moPct).nivel : 'medio'}
         />
         <div className="flex flex-wrap justify-between gap-x-3 border-t pt-3 text-sm">
           <span className="font-medium">Tipo de suelo</span>

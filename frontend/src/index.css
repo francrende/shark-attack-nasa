@@ -59,8 +59,8 @@
 
   /* 3b. Mapa plano de regiones (selector de provincias) */
   --color-region-available: rgba(138, 161, 91, 0.62);
-  --color-region-top: #D9733A;
-  --color-region-top-hover: #F08A4B;
+  --color-region-top: #8AA15B;
+  --color-region-top-hover: #A8BC82;
   --color-region-locked: #E4D6BA;
   --color-region-locked-hover: #D9C7A2;
   --color-region-locked-border: #C7B090;

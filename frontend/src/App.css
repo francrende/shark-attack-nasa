@@ -556,7 +556,7 @@ h1.brand-wordmark {
 
 .auth-mode-btn.active {
   background-color: var(--color-terracotta);
-  color: var(--color-bg);
+  color: var(--color-bg-card);
   box-shadow: var(--shadow-sm);
 }
 

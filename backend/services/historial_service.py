@@ -307,7 +307,7 @@ async def obtener_historial(
     if dep is None:
         advertencias.append("El lote está fuera de la zona con datos de rinde (región pampeana).")
     if campanas_lote is None:
-        advertencias.append("Iniciá sesión y guardá el lote para ver sus cosechas.")
+        advertencias.append("Inicie sesión y guarde el lote para ver sus cosechas.")
     for f in filas:
         f["rinde_zona"] = zona.get(f["anio"], [])
         f["cosechas_lote"] = lote.get(f["anio"], [])

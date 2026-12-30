@@ -162,7 +162,7 @@ function RegionExpansionPanel({
           <h2>Expandir mapa</h2>
         </div>
         <span className="coords-pill" aria-live="polite">
-          <code>
+          <code className="font-sans tabular-nums">
             {draftSelected.length}/{PAMPEAN_PROVINCE_IDS.length}
           </code>
           <span className="coords-ha">provincias</span>
