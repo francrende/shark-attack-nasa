@@ -27,6 +27,9 @@ interface WhatIfPanelProps {
   whatIf: SimulacionWhatIf
   /** Agua en las raíces medida por satélite; null si todavía no hay dato del lote. */
   aguaRaicesRealPct: number | null
+  /** Primer cultivo del ranking con el escenario actual: el ranking queda fuera de la vista. */
+  primero: { nombre: string; rinde: string | null } | null
+  calculando: boolean
   onChangeWhatIf: (whatIf: SimulacionWhatIf) => void
   onResetWhatIf: () => void
 }
@@ -133,6 +136,8 @@ export function CampaignConfigPanel({
 export function WhatIfPanel({
   whatIf,
   aguaRaicesRealPct,
+  primero,
+  calculando,
   onChangeWhatIf,
   onResetWhatIf,
 }: WhatIfPanelProps) {
@@ -180,6 +185,19 @@ export function WhatIfPanel({
         marcas={['Más seco (−50 %)', 'Más lluvioso (+50 %)']}
         onCambiar={(v) => onChangeWhatIf({ ...whatIf, variacion_lluvia_esperada_pct: v })}
       />
+      {primero && (
+        <p className="rounded-md bg-muted px-3 py-2 text-sm tabular-nums" aria-live="polite">
+          {calculando ? (
+            'Calculando el escenario…'
+          ) : (
+            <>
+              {isWhatIfModified ? 'Con este escenario conviene ' : 'Con los datos actuales conviene '}
+              <strong className="font-semibold">{primero.nombre}</strong>
+              {primero.rinde && ` · ${primero.rinde}`}
+            </>
+          )}
+        </p>
+      )}
       {isWhatIfModified && (
         <Button type="button" variant="outline" size="sm" className="self-start" onClick={onResetWhatIf}>
           <RotateCcw aria-hidden="true" />
