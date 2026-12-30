@@ -14,10 +14,12 @@ config.py        Settings desde .env: SUPABASE_URL, SUPABASE_KEY, SUPABASE_SECRE
 schemas.py       todos los modelos Pydantic de request y response (el contrato con el frontend)
 routers/         endpoints, sin lógica de negocio
 services/        lógica: simulation_service, datos_lote (servicio único de datos del lote), telemetry_service,
-                 field_enrichment_service, reintentos_campos, seguimiento_service, historial_service, ficha_lote
+                 field_enrichment_service, reintentos_campos, seguimiento_service, historial_service, ficha_lote,
+                 margen_service (margen bruto por cultivo, funciones puras)
 providers/       clientes externos y cálculo de features: nasa_power, nasa_telemetry, srtm, soilgrids, enso,
                  features, cache, cache_supabase, regional, resiliencia, supabase_client
-providers/data/  respaldos versionados: climatologia_pampa.json, oni.ascii.txt, suelo_lotes_ejemplo.json
+providers/data/  respaldos versionados: climatologia_pampa.json, oni.ascii.txt, suelo_lotes_ejemplo.json,
+                 costos_regionales.json y departamento_a_region_costos.json (salen de generar_costos)
 sql/schema.sql   esquema completo; sql/migraciones/ los cambios para bases existentes. Tablas profiles,
                  fields, campaigns, labores, registros del lote (analisis_suelo, mediciones_humedad, lluvias,
                  gastos, registros), importaciones y provider_cache, con RLS por usuario
@@ -46,6 +48,7 @@ uvicorn main:app --reload --port 8000                 # dev
 python -m providers.check_nasa_power_live             # chequeos contra APIs reales (también check_srtm_live,
                                                       # check_soilgrids_live, check_features_live, routers.check_simulate_live)
 python -m providers.generar_precache                  # regenera respaldos de providers/data (usa red, tarda)
+python -m providers.generar_costos --informe X.pdf    # costos por región, cada edición trimestral del informe
 ```
 
 Producción (Render): `pip install -r requirements.txt` y `uvicorn main:app --host 0.0.0.0 --port $PORT`, con **un solo worker** porque el plan tiene 512 MB y cada worker carga el modelo.

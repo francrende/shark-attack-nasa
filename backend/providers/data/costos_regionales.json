@@ -1,0 +1,184 @@
+{
+  "fuente": "Secretaría de Agricultura, Ganadería y Pesca: Resultados agrícolas, ingresos, gastos y márgenes",
+  "url": "https://www.magyp.gob.ar/sitio/areas/analisis_economico/margenes/",
+  "edicion": "2026-09",
+  "campana": "2026/27",
+  "precios_cosecha": {
+    "trigo": {"usd_t": 226.0, "entrega": "2027-01"},
+    "maiz": {"usd_t": 205.5, "entrega": "2027-04"},
+    "soja_primera": {"usd_t": 360.0, "entrega": "2027-05"},
+    "soja_segunda": {"usd_t": 360.0, "entrega": "2027-05"},
+    "girasol": {"usd_t": 400.0, "entrega": "2027-02"},
+    "cebada": {"usd_t": 225.0, "entrega": "2027-01"},
+    "sorgo": {"usd_t": 198.0, "entrega": "2027-04"}
+  },
+  "regiones": {
+    "nucleo_norte": {
+      "nombre": "Núcleo Norte",
+      "alquiler_qq_soja_ha": 18.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 3.32, "comercializacion_usd_ha": 203.3, "gastos_directos_usd_ha": 389.4, "margen_publicado_usd_ha": 156.8, "alquiler_proporcion": 0.4},
+        "maiz": {"rinde_t_ha": 7.85, "comercializacion_usd_ha": 478.8, "gastos_directos_usd_ha": 610.4, "margen_publicado_usd_ha": 524.4, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 3.46, "comercializacion_usd_ha": 274.4, "gastos_directos_usd_ha": 333.8, "margen_publicado_usd_ha": 636.5, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 2.64, "comercializacion_usd_ha": 223.2, "gastos_directos_usd_ha": 256.8, "margen_publicado_usd_ha": 469.6, "alquiler_proporcion": 0.6},
+        "girasol": {"rinde_t_ha": 2.34, "comercializacion_usd_ha": 183.0, "gastos_directos_usd_ha": 372.0, "margen_publicado_usd_ha": 381.7, "alquiler_proporcion": 1.0},
+        "cebada": {"rinde_t_ha": 3.04, "comercializacion_usd_ha": 186.2, "gastos_directos_usd_ha": 347.7, "margen_publicado_usd_ha": 151.0, "alquiler_proporcion": 0.4},
+        "sorgo": {"rinde_t_ha": 5.5, "comercializacion_usd_ha": 330.9, "gastos_directos_usd_ha": 453.8, "margen_publicado_usd_ha": 304.3, "alquiler_proporcion": 1.0}
+      }
+    },
+    "nucleo_sur": {
+      "nombre": "Núcleo Sur",
+      "alquiler_qq_soja_ha": 16.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 4.18, "comercializacion_usd_ha": 256.5, "gastos_directos_usd_ha": 449.2, "margen_publicado_usd_ha": 239.9, "alquiler_proporcion": 0.4},
+        "maiz": {"rinde_t_ha": 8.08, "comercializacion_usd_ha": 492.9, "gastos_directos_usd_ha": 617.3, "margen_publicado_usd_ha": 551.1, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 3.65, "comercializacion_usd_ha": 289.4, "gastos_directos_usd_ha": 319.5, "margen_publicado_usd_ha": 703.9, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 2.19, "comercializacion_usd_ha": 185.1, "gastos_directos_usd_ha": 252.8, "margen_publicado_usd_ha": 349.7, "alquiler_proporcion": 0.6},
+        "girasol": {"rinde_t_ha": 2.81, "comercializacion_usd_ha": 219.4, "gastos_directos_usd_ha": 376.3, "margen_publicado_usd_ha": 527.6, "alquiler_proporcion": 1.0},
+        "cebada": {"rinde_t_ha": 4.13, "comercializacion_usd_ha": 252.6, "gastos_directos_usd_ha": 381.1, "margen_publicado_usd_ha": 295.1, "alquiler_proporcion": 0.4},
+        "sorgo": {"rinde_t_ha": 5.92, "comercializacion_usd_ha": 356.5, "gastos_directos_usd_ha": 479.2, "margen_publicado_usd_ha": 337.4, "alquiler_proporcion": 1.0}
+      }
+    },
+    "oeste_ba_norte_lp": {
+      "nombre": "Oeste de Buenos Aires y norte de La Pampa",
+      "alquiler_qq_soja_ha": 14.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 2.79, "comercializacion_usd_ha": 239.3, "gastos_directos_usd_ha": 354.4, "margen_publicado_usd_ha": 37.5, "alquiler_proporcion": 0.4},
+        "maiz": {"rinde_t_ha": 7.86, "comercializacion_usd_ha": 684.9, "gastos_directos_usd_ha": 548.7, "margen_publicado_usd_ha": 382.3, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 3.2, "comercializacion_usd_ha": 337.4, "gastos_directos_usd_ha": 267.2, "margen_publicado_usd_ha": 546.9, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 2.29, "comercializacion_usd_ha": 253.3, "gastos_directos_usd_ha": 253.1, "margen_publicado_usd_ha": 317.2, "alquiler_proporcion": 0.6},
+        "girasol": {"rinde_t_ha": 2.46, "comercializacion_usd_ha": 253.2, "gastos_directos_usd_ha": 387.2, "margen_publicado_usd_ha": 341.8, "alquiler_proporcion": 1.0},
+        "cebada": {"rinde_t_ha": 2.75, "comercializacion_usd_ha": 235.2, "gastos_directos_usd_ha": 343.4, "margen_publicado_usd_ha": 39.8, "alquiler_proporcion": 0.4},
+        "sorgo": {"rinde_t_ha": 4.63, "comercializacion_usd_ha": 408.3, "gastos_directos_usd_ha": 424.7, "margen_publicado_usd_ha": 82.7, "alquiler_proporcion": 1.0}
+      }
+    },
+    "sudoeste_ba_sur_lp": {
+      "nombre": "Sudoeste de Buenos Aires y sur de La Pampa",
+      "alquiler_qq_soja_ha": 10.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 2.08, "comercializacion_usd_ha": 134.8, "gastos_directos_usd_ha": 305.8, "margen_publicado_usd_ha": 29.0, "alquiler_proporcion": 0.6},
+        "maiz": {"rinde_t_ha": 5.44, "comercializacion_usd_ha": 361.0, "gastos_directos_usd_ha": 467.7, "margen_publicado_usd_ha": 290.2, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 2.21, "comercializacion_usd_ha": 187.1, "gastos_directos_usd_ha": 256.2, "margen_publicado_usd_ha": 352.3, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 1.77, "comercializacion_usd_ha": 159.5, "gastos_directos_usd_ha": 251.9, "margen_publicado_usd_ha": 323.7, "alquiler_proporcion": 0.4},
+        "girasol": {"rinde_t_ha": 1.84, "comercializacion_usd_ha": 143.6, "gastos_directos_usd_ha": 353.6, "margen_publicado_usd_ha": 238.0, "alquiler_proporcion": 1.0},
+        "cebada": {"rinde_t_ha": 2.41, "comercializacion_usd_ha": 187.2, "gastos_directos_usd_ha": 307.1, "margen_publicado_usd_ha": 47.3, "alquiler_proporcion": 0.6},
+        "sorgo": {"rinde_t_ha": 3.09, "comercializacion_usd_ha": 202.1, "gastos_directos_usd_ha": 354.9, "margen_publicado_usd_ha": 54.0, "alquiler_proporcion": 1.0}
+      }
+    },
+    "sudeste_ba": {
+      "nombre": "Sudeste de Buenos Aires",
+      "alquiler_qq_soja_ha": 13.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 4.11, "comercializacion_usd_ha": 266.4, "gastos_directos_usd_ha": 377.6, "margen_publicado_usd_ha": 283.8, "alquiler_proporcion": 0.7},
+        "maiz": {"rinde_t_ha": 6.05, "comercializacion_usd_ha": 400.9, "gastos_directos_usd_ha": 518.7, "margen_publicado_usd_ha": 323.2, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 2.44, "comercializacion_usd_ha": 206.7, "gastos_directos_usd_ha": 286.0, "margen_publicado_usd_ha": 386.1, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 1.57, "comercializacion_usd_ha": 141.3, "gastos_directos_usd_ha": 248.9, "margen_publicado_usd_ha": 175.6, "alquiler_proporcion": 0.3},
+        "girasol": {"rinde_t_ha": 2.01, "comercializacion_usd_ha": 157.4, "gastos_directos_usd_ha": 348.4, "margen_publicado_usd_ha": 300.0, "alquiler_proporcion": 1.0},
+        "cebada": {"rinde_t_ha": 4.52, "comercializacion_usd_ha": 292.8, "gastos_directos_usd_ha": 559.7, "margen_publicado_usd_ha": 164.9, "alquiler_proporcion": 0.4},
+        "sorgo": {"rinde_t_ha": 3.41, "comercializacion_usd_ha": 223.6, "gastos_directos_usd_ha": 387.2, "margen_publicado_usd_ha": 65.3, "alquiler_proporcion": 1.0}
+      }
+    },
+    "centro_ba": {
+      "nombre": "Centro de Buenos Aires",
+      "alquiler_qq_soja_ha": 11.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 3.65, "comercializacion_usd_ha": 243.3, "gastos_directos_usd_ha": 373.4, "margen_publicado_usd_ha": 208.7, "alquiler_proporcion": 0.4},
+        "maiz": {"rinde_t_ha": 7.16, "comercializacion_usd_ha": 446.6, "gastos_directos_usd_ha": 514.3, "margen_publicado_usd_ha": 510.3, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 2.95, "comercializacion_usd_ha": 249.7, "gastos_directos_usd_ha": 297.7, "margen_publicado_usd_ha": 514.1, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 1.96, "comercializacion_usd_ha": 176.2, "gastos_directos_usd_ha": 248.8, "margen_publicado_usd_ha": 280.3, "alquiler_proporcion": 0.6},
+        "girasol": {"rinde_t_ha": 2.2, "comercializacion_usd_ha": 172.2, "gastos_directos_usd_ha": 364.3, "margen_publicado_usd_ha": 345.1, "alquiler_proporcion": 1.0},
+        "cebada": {"rinde_t_ha": 4.51, "comercializacion_usd_ha": 299.8, "gastos_directos_usd_ha": 391.6, "margen_publicado_usd_ha": 322.8, "alquiler_proporcion": 0.4},
+        "sorgo": {"rinde_t_ha": 5.24, "comercializacion_usd_ha": 322.3, "gastos_directos_usd_ha": 427.2, "margen_publicado_usd_ha": 288.9, "alquiler_proporcion": 1.0}
+      }
+    },
+    "cuenca_salado": {
+      "nombre": "Cuenca del Salado",
+      "alquiler_qq_soja_ha": 9.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 4.21, "comercializacion_usd_ha": 280.5, "gastos_directos_usd_ha": 359.5, "margen_publicado_usd_ha": 311.3, "alquiler_proporcion": 0.4},
+        "maiz": {"rinde_t_ha": 7.18, "comercializacion_usd_ha": 460.6, "gastos_directos_usd_ha": 543.3, "margen_publicado_usd_ha": 472.0, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 3.1, "comercializacion_usd_ha": 262.2, "gastos_directos_usd_ha": 299.7, "margen_publicado_usd_ha": 552.7, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 1.84, "comercializacion_usd_ha": 165.4, "gastos_directos_usd_ha": 252.7, "margen_publicado_usd_ha": 244.0, "alquiler_proporcion": 0.6},
+        "girasol": {"rinde_t_ha": 2.37, "comercializacion_usd_ha": 184.9, "gastos_directos_usd_ha": 381.7, "margen_publicado_usd_ha": 380.0, "alquiler_proporcion": 1.0},
+        "cebada": {"rinde_t_ha": 4.89, "comercializacion_usd_ha": 325.3, "gastos_directos_usd_ha": 402.2, "margen_publicado_usd_ha": 373.2, "alquiler_proporcion": 0.4},
+        "sorgo": {"rinde_t_ha": 5.84, "comercializacion_usd_ha": 369.5, "gastos_directos_usd_ha": 454.4, "margen_publicado_usd_ha": 333.4, "alquiler_proporcion": 1.0}
+      }
+    },
+    "sur_cordoba": {
+      "nombre": "Sur de Córdoba",
+      "alquiler_qq_soja_ha": 12.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 2.23, "comercializacion_usd_ha": 172.1, "gastos_directos_usd_ha": 372.8, "margen_publicado_usd_ha": -41.4, "alquiler_proporcion": 0.4},
+        "maiz": {"rinde_t_ha": 7.5, "comercializacion_usd_ha": 573.6, "gastos_directos_usd_ha": 553.5, "margen_publicado_usd_ha": 413.6, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 2.84, "comercializacion_usd_ha": 269.4, "gastos_directos_usd_ha": 301.2, "margen_publicado_usd_ha": 451.5, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 2.47, "comercializacion_usd_ha": 246.8, "gastos_directos_usd_ha": 251.7, "margen_publicado_usd_ha": 388.9, "alquiler_proporcion": 0.6},
+        "girasol": {"rinde_t_ha": 2.26, "comercializacion_usd_ha": 202.5, "gastos_directos_usd_ha": 352.8, "margen_publicado_usd_ha": 347.8, "alquiler_proporcion": 1.0},
+        "cebada": {"rinde_t_ha": 2.02, "comercializacion_usd_ha": 158.0, "gastos_directos_usd_ha": 252.4, "margen_publicado_usd_ha": 43.6, "alquiler_proporcion": 0.4},
+        "sorgo": {"rinde_t_ha": 4.87, "comercializacion_usd_ha": 388.8, "gastos_directos_usd_ha": 430.6, "margen_publicado_usd_ha": 143.8, "alquiler_proporcion": 1.0}
+      }
+    },
+    "centro_norte_cordoba": {
+      "nombre": "Centro norte de Córdoba",
+      "alquiler_qq_soja_ha": 13.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 2.16, "comercializacion_usd_ha": 186.5, "gastos_directos_usd_ha": 358.6, "margen_publicado_usd_ha": -56.7, "alquiler_proporcion": 0.4},
+        "maiz": {"rinde_t_ha": 7.55, "comercializacion_usd_ha": 657.4, "gastos_directos_usd_ha": 508.0, "margen_publicado_usd_ha": 385.7, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 3.05, "comercializacion_usd_ha": 321.8, "gastos_directos_usd_ha": 309.5, "margen_publicado_usd_ha": 467.0, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 2.41, "comercializacion_usd_ha": 266.6, "gastos_directos_usd_ha": 256.9, "margen_publicado_usd_ha": 343.3, "alquiler_proporcion": 0.6},
+        "girasol": {"rinde_t_ha": 2.07, "comercializacion_usd_ha": 213.9, "gastos_directos_usd_ha": 345.1, "margen_publicado_usd_ha": 270.7, "alquiler_proporcion": 1.0},
+        "cebada": {"rinde_t_ha": 1.7, "comercializacion_usd_ha": 148.4, "gastos_directos_usd_ha": 247.7, "margen_publicado_usd_ha": -13.7, "alquiler_proporcion": 0.4},
+        "sorgo": {"rinde_t_ha": 5.04, "comercializacion_usd_ha": 435.2, "gastos_directos_usd_ha": 420.9, "margen_publicado_usd_ha": 142.3, "alquiler_proporcion": 1.0}
+      }
+    },
+    "centro_santa_fe": {
+      "nombre": "Centro de Santa Fe",
+      "alquiler_qq_soja_ha": 10.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 2.8, "comercializacion_usd_ha": 242.0, "gastos_directos_usd_ha": 344.3, "margen_publicado_usd_ha": 47.5, "alquiler_proporcion": 0.4},
+        "maiz": {"rinde_t_ha": 6.89, "comercializacion_usd_ha": 600.5, "gastos_directos_usd_ha": 489.9, "margen_publicado_usd_ha": 326.4, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 3.45, "comercializacion_usd_ha": 363.8, "gastos_directos_usd_ha": 309.5, "margen_publicado_usd_ha": 568.2, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 2.94, "comercializacion_usd_ha": 325.5, "gastos_directos_usd_ha": 254.4, "margen_publicado_usd_ha": 478.4, "alquiler_proporcion": 0.6},
+        "girasol": {"rinde_t_ha": 2.45, "comercializacion_usd_ha": 252.9, "gastos_directos_usd_ha": 359.4, "margen_publicado_usd_ha": 368.9, "alquiler_proporcion": 1.0},
+        "cebada": {"rinde_t_ha": 2.4, "comercializacion_usd_ha": 209.5, "gastos_directos_usd_ha": 276.9, "margen_publicado_usd_ha": 53.6, "alquiler_proporcion": 0.4},
+        "sorgo": {"rinde_t_ha": 5.01, "comercializacion_usd_ha": 432.2, "gastos_directos_usd_ha": 427.7, "margen_publicado_usd_ha": 131.7, "alquiler_proporcion": 1.0}
+      }
+    },
+    "norte_santa_fe": {
+      "nombre": "Norte de Santa Fe",
+      "alquiler_qq_soja_ha": 5.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 1.99, "comercializacion_usd_ha": 171.5, "gastos_directos_usd_ha": 306.4, "margen_publicado_usd_ha": -28.7, "alquiler_proporcion": 0.4},
+        "maiz": {"rinde_t_ha": 4.44, "comercializacion_usd_ha": 386.3, "gastos_directos_usd_ha": 486.8, "margen_publicado_usd_ha": 38.4, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 2.21, "comercializacion_usd_ha": 232.8, "gastos_directos_usd_ha": 292.9, "margen_publicado_usd_ha": 268.9, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 1.98, "comercializacion_usd_ha": 219.2, "gastos_directos_usd_ha": 264.8, "margen_publicado_usd_ha": 228.6, "alquiler_proporcion": 0.6},
+        "girasol": {"rinde_t_ha": 1.9, "comercializacion_usd_ha": 195.6, "gastos_directos_usd_ha": 331.7, "margen_publicado_usd_ha": 231.5, "alquiler_proporcion": 1.0},
+        "sorgo": {"rinde_t_ha": 3.37, "comercializacion_usd_ha": 291.0, "gastos_directos_usd_ha": 353.9, "margen_publicado_usd_ha": 22.8, "alquiler_proporcion": 1.0}
+      }
+    },
+    "entre_rios": {
+      "nombre": "Entre Ríos",
+      "alquiler_qq_soja_ha": 7.0,
+      "cultivos": {
+        "trigo": {"rinde_t_ha": 2.97, "comercializacion_usd_ha": 198.0, "gastos_directos_usd_ha": 357.0, "margen_publicado_usd_ha": 116.5, "alquiler_proporcion": 0.4},
+        "maiz": {"rinde_t_ha": 5.53, "comercializacion_usd_ha": 366.3, "gastos_directos_usd_ha": 577.8, "margen_publicado_usd_ha": 191.4, "alquiler_proporcion": 1.0},
+        "soja_primera": {"rinde_t_ha": 2.49, "comercializacion_usd_ha": 210.6, "gastos_directos_usd_ha": 291.5, "margen_publicado_usd_ha": 393.1, "alquiler_proporcion": 1.0},
+        "soja_segunda": {"rinde_t_ha": 2.04, "comercializacion_usd_ha": 183.4, "gastos_directos_usd_ha": 281.4, "margen_publicado_usd_ha": 269.5, "alquiler_proporcion": 0.6},
+        "girasol": {"rinde_t_ha": 1.94, "comercializacion_usd_ha": 151.6, "gastos_directos_usd_ha": 331.7, "margen_publicado_usd_ha": 292.7, "alquiler_proporcion": 1.0},
+        "cebada": {"rinde_t_ha": 3.28, "comercializacion_usd_ha": 218.1, "gastos_directos_usd_ha": 315.7, "margen_publicado_usd_ha": 204.1, "alquiler_proporcion": 0.4},
+        "sorgo": {"rinde_t_ha": 4.6, "comercializacion_usd_ha": 301.0, "gastos_directos_usd_ha": 410.5, "margen_publicado_usd_ha": 198.5, "alquiler_proporcion": 1.0}
+      }
+    }
+  },
+  "observaciones": [
+    {
+      "region": "sudoeste_ba_sur_lp",
+      "cultivo": "soja_segunda",
+      "detalle": "El ingreso publicado (735.1) no es precio × rinde (637.2)."
+    },
+    {
+      "region": "norte_santa_fe",
+      "cultivo": "cebada",
+      "detalle": "Sin gastos directos o sin rinde: el informe no modela este cultivo en la región."
+    }
+  ]
+}

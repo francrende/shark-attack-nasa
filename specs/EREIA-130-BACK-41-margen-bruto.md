@@ -98,9 +98,9 @@ margen_alquilado = margen_bruto − alquiler_usd_ha
 
 - **Archivos nuevos:**
   - `backend/providers/precios_granos.py`: cliente de SIO, del Banco Central y de A3. A3 queda apagado por configuración hasta tener la autorización.
-  - `backend/providers/data/costos_regionales.json`: costos por región y precios a cosecha con su campaña, con la edición del informe y las correcciones hechas a mano.
-  - `backend/providers/data/departamento_a_region_costos.json`: región de cada uno de los 171 departamentos de `departamentos_pampa.json`.
-  - `backend/providers/generar_costos.py`: lee el PDF y propone el JSON. Se corre a mano.
+  - `backend/providers/data/costos_regionales.json`: costos por región y precios a cosecha con su campaña, con la edición del informe y las celdas que no cierran (`observaciones`).
+  - `backend/providers/data/departamento_a_region_costos.json`: región de cada uno de los 171 departamentos de `departamentos_pampa.json`. Sale del listado oficial de la [metodología](https://www.magyp.gob.ar/sitio/areas/analisis_economico/margenes/) del informe (Anexo I b).
+  - `backend/providers/generar_costos.py`: lee el informe y la metodología en PDF y escribe los dos JSON. Se corre a mano.
   - `backend/services/margen_service.py`: cálculo, en funciones puras.
   - `backend/providers/check_precios_live.py`: chequeo a mano contra las APIs reales.
 - **Archivos que cambian:** `backend/schemas.py`, `backend/services/simulation_service.py`, `backend/routers/campaigns.py`, `backend/providers/cache_supabase.py`, `backend/config.py`, `backend/main.py`, `backend/AGENTS.md`.
@@ -116,8 +116,8 @@ margen_alquilado = margen_bruto − alquiler_usd_ha
 **Costos**
 
 1. `generar_costos.py` usa `pdfplumber`, que ya está en `requirements.txt`. No corre en producción.
-2. Controla cada región y cultivo: precio × rinde = ingreso bruto, e ingreso neto − gastos directos = margen bruto. Lo que no cierra y los gastos en cero se informan y no se cargan solos.
-3. **La aprobación es el PR:** el JSON se versiona en el repo y alguien del equipo lo revisa antes de mergear. Toda corrección a mano lleva el valor publicado, el usado y el motivo.
+2. Controla cada región y cultivo: precio × rinde = ingreso bruto, e ingreso neto − gastos directos = margen bruto. Lo que no cierra queda en `observaciones`, y los cultivos con gastos en cero no se cargan.
+3. **La aprobación es el PR:** el JSON se versiona en el repo y alguien del equipo lo revisa antes de mergear. El cálculo no usa el ingreso publicado, así que el error de la soja de segunda del sudoeste no lo afecta y no hay que corregirlo a mano.
 
 **Contrato**
 
@@ -182,8 +182,8 @@ class MargenOut(BaseModel):
 
 **Cálculo**
 
-- [ ] Con el precio, el rinde y los costos del informe, el cálculo reproduce el margen bruto publicado con una diferencia de hasta 2 USD/ha, en las 12 regiones y los 7 cultivos. Quedan afuera los datos corregidos a mano y los cultivos sin costo.
-- [ ] La soja de segunda del sudoeste de Buenos Aires usa el ingreso corregido, y la cebada del norte de Santa Fe queda sin margen.
+- [ ] Con el precio, el rinde y los costos del informe, el cálculo reproduce el margen bruto publicado con una diferencia de hasta 2 USD/ha, en las 12 regiones y los 7 cultivos. Quedan afuera la soja de segunda del sudoeste de Buenos Aires y los cultivos sin costo.
+- [ ] La soja de segunda del sudoeste de Buenos Aires da 226 USD/ha con los datos del informe, no los 324 publicados, y la cebada del norte de Santa Fe queda sin margen.
 - [ ] Los 171 departamentos tienen una región asignada.
 
 **Datos y fallas**
@@ -243,5 +243,5 @@ Acordadas por el equipo el 30/12/2026.
 
 ## Preguntas abiertas
 
-- **¿Quién revisa la región de cada departamento?** Falta encontrar a alguien con conocimiento agronómico. La asignación se arma a partir del mapa de la metodología del informe, y esa persona revisa los límites antes de mergear los costos.
+- **¿Adolfo Alsina va en el sudoeste o en el oeste de Buenos Aires?** El listado oficial asigna los 171 departamentos y es el único con una contradicción: tiene el número de una región y el nombre de la otra. Se usó el sudoeste, que coincide con el número y con el orden del listado. Conviene que lo confirme alguien que conozca la zona.
 - **¿A3 autoriza a mostrar sus precios?** La consulta está enviada. Hasta que conteste, A3 queda apagado y el resto se puede programar igual.
