@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Pause, Play } from 'lucide-react'
+import { Pause, Play, Wheat } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -17,6 +17,7 @@ import type { CampanaHistorial, HistorialResponse } from '../types/api'
 import { formatQq } from '../utils/formatters'
 import { diaMes } from '../utils/lenguajeProductor'
 import { AvisoEstadoDatos, type EstadoDatos } from './AvisoEstadoDatos'
+import { EstadoVacio } from './EstadoVacio'
 import { Seccion } from './Seccion'
 import { Selector } from './Selector'
 
@@ -29,6 +30,7 @@ interface HistoricalPanelProps {
   selectedMetric: HistoricalMetricId
   onChangeYear: (anio: number) => void
   onChangeMetric: (metric: HistoricalMetricId) => void
+  onCargarCampanas: () => void
   /** Nombre legible de un cultivo del catálogo del front (campañas guardadas del lote). */
   nombreCultivo: (id: string) => string
 }
@@ -170,11 +172,13 @@ export function HistoricalPanel({
   selectedMetric,
   onChangeYear,
   onChangeMetric,
+  onCargarCampanas,
   nombreCultivo,
 }: HistoricalPanelProps) {
   const [isPlaying, setIsPlaying] = useState<boolean>(false)
   const campanas = historial?.campanas ?? []
   const anios = campanas.map((c) => c.anio)
+  const sinCosechas = campanas.every((c) => c.cosechas_lote.length === 0)
   const actual = campanas.find((c) => c.anio === selectedYear) ?? campanas[campanas.length - 1] ?? null
   const meta = HISTORICAL_METRICS.find((m) => m.id === selectedMetric) ?? HISTORICAL_METRICS[0]
   const normales = historial?.normales
@@ -211,6 +215,19 @@ export function HistoricalPanel({
 
       {actual && (
         <>
+          {sinCosechas && (
+            <EstadoVacio
+              Icono={Wheat}
+              accion={
+                <Button type="button" variant="secondary" size="sm" onClick={onCargarCampanas}>
+                  Cargar campañas
+                </Button>
+              }
+            >
+              No hay campañas cargadas en este lote. Cargue lo que sembró para compararlo con el clima y los rindes de la
+              zona.
+            </EstadoVacio>
+          )}
           <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-5">
           <Seccion
@@ -273,12 +290,14 @@ export function HistoricalPanel({
                   )}
                 </dd>
               </div>
-              <div className="sm:col-span-2">
-                <dt className="text-muted-foreground">Este lote</dt>
-                <dd>
-                  <CosechasLote c={actual} nombreCultivo={nombreCultivo} />
-                </dd>
-              </div>
+              {!sinCosechas && (
+                <div className="sm:col-span-2">
+                  <dt className="text-muted-foreground">Este lote</dt>
+                  <dd>
+                    <CosechasLote c={actual} nombreCultivo={nombreCultivo} />
+                  </dd>
+                </div>
+              )}
             </dl>
           </Seccion>
 
@@ -349,12 +368,12 @@ export function HistoricalPanel({
                       >
                         <span className="w-16 shrink-0 font-semibold tabular-nums">{c.etiqueta}</span>
                         <span className="min-w-0">
-                          <span className="block font-medium">
-                            {c.cosechas_lote.length > 0
-                              ? c.cosechas_lote.map((x) => nombreCultivo(x.cultivo)).join(' → ')
-                              : 'Sin registro en el lote'}
-                          </span>
-                          <span className="block text-xs text-muted-foreground">
+                          {c.cosechas_lote.length > 0 && (
+                            <span className="block font-medium">
+                              {c.cosechas_lote.map((x) => nombreCultivo(x.cultivo)).join(' → ')}
+                            </span>
+                          )}
+                          <span className="block text-xs/5 text-muted-foreground">
                             {rindes ? `Zona: ${rindes}` : 'Sin rindes de la zona'}
                           </span>
                         </span>

@@ -81,7 +81,7 @@ logger = logging.getLogger(__name__)
 
 MSG_NASA_CAIDA = (
     "NASA POWER no está respondiendo en este momento, así que no podemos leer la humedad "
-    "y la lluvia satelital de tu lote. Probá de nuevo en unos minutos."
+    "y la lluvia satelital del lote. Intente de nuevo en unos minutos."
 )
 
 

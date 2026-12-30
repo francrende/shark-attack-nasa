@@ -201,7 +201,9 @@ export function FichaLote({
           >
             {pestana === 'resumen' && <PestanaResumen ficha={ficha} onCargar={irACargar} />}
             {pestana === 'general' && infoGeneral}
-            {pestana === 'historica' && <PestanaHistorica token={token} lote={lote} />}
+            {pestana === 'historica' && (
+              <PestanaHistorica token={token} lote={lote} onCargarCampanas={() => irACargar('campanas')} />
+            )}
             {pestana === 'campanas' && (
               <>
                 <CampanasLote

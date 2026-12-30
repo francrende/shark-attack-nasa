@@ -49,6 +49,7 @@ Variables (`.env.local`, no se commitea): `VITE_API_URL` (por defecto `http://lo
 
 - **Nunca hex en componentes ni CSS:** usá las variables de `src/index.css`. Leaflet y SVG leen de `src/theme/mapColors.ts`.
 - **Semántica fija de color:** azul `--color-water-rain` = agua y lluvia; naranja `--color-heat-soil` = calor y suelo; verde = decisión.
+  - En las barras (`Medidor`), el agua va en azul porque es una cantidad. El resto usa los colores de riesgo: verde = bueno, ocre = medio, naranja = malo.
   - `--color-primary` se usa para títulos y el cultivo recomendado.
   - `--color-action-green` solo para CTAs primarios (Planificar, Guardar campo, Nuevo campo, Iniciar sesión).
   - Los botones secundarios van en terracota, marrón o azul.

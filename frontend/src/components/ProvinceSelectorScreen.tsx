@@ -92,7 +92,7 @@ export function ProvinceSelectorScreen({
                 <div className="section-header-row">
                   <h2 className="section-title">Selección de región</h2>
                   <span className="coords-pill" aria-live="polite">
-                    <code>
+                    <code className="font-sans tabular-nums">
                       {selected.length}/{totalEnabled}
                     </code>
                     <span className="coords-ha">provincias</span>

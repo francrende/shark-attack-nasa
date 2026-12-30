@@ -406,7 +406,8 @@ export function MapView({
               <div className="text-xs text-foreground tabular-nums">
                 {field.hectareas !== null
                   ? `${Math.round(field.hectareas)} ha`
-                  : `${field.lat.toFixed(3)}, ${field.lon.toFixed(3)}`}
+                  : 'Superficie sin cargar'}
+                {field.departamento_nombre && ` · ${field.departamento_nombre}`}
               </div>
             </Tooltip>
           )

@@ -2,7 +2,9 @@ import { cn } from '@/lib/utils'
 
 const COLORES = {
   agua: 'bg-water-rain',
-  suelo: 'bg-heat-soil',
+  bueno: 'bg-risk-low',
+  medio: 'bg-risk-medium',
+  malo: 'bg-risk-high',
 } as const
 
 interface Props {
@@ -11,6 +13,7 @@ interface Props {
   lectura: string | null
   /** Posición en la barra, de 0 a 100. */
   pct: number
+  /** Agua en azul, porque la barra es una cantidad; lo demás se pinta según si es bueno, medio o malo. */
   color: keyof typeof COLORES
   ayuda?: string
 }

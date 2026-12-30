@@ -152,7 +152,7 @@ def test_endpoint_con_campo_y_sesion(cliente):
 def test_endpoint_sin_sesion_avisa_que_faltan_las_cosechas(cliente):
     data = cliente.get("/api/v1/historial", params={"lat": -33.95, "lon": -60.57}).json()
     assert all(c["cosechas_lote"] == [] for c in data["campanas"])
-    assert any("guardá el lote" in a for a in data["advertencias"])
+    assert any("guarde el lote" in a for a in data["advertencias"])
 
 
 def test_nasa_caida_503(cliente, monkeypatch):
