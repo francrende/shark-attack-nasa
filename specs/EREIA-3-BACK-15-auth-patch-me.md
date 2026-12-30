@@ -46,6 +46,11 @@ Manual: con `uvicorn` levantado y el frontend en `localhost:5173`, editar el nom
 - Cambios en la UI de FRONT-30.
 - Borrar la cuenta.
 
-## Preguntas abiertas
+## Decisiones
 
-- ¿El email y la contraseña se actualizan con el cliente del usuario (`update_user` con su JWT, que puede pedir confirmación por mail) o con `auth.admin.update_user_by_id` usando la secret key, para evitar la confirmación? "Confirm email" está desactivado desde BACK-5.
+- **El email se cambia con la API admin** (`auth.admin.update_user_by_id` con `SUPABASE_SECRET_KEY`), con `email_confirm: true`, para que no espere un mail de confirmación. Esa API responde un error genérico si el correo está repetido, así que antes se busca en `public.profiles`.
+- **La contraseña se cambia con el token del usuario** (`PUT /auth/v1/user`). Con la API admin, Supabase cierra todas las sesiones y el usuario queda afuera (comprobado contra Supabase real). Va por HTTP porque `update_user` de `supabase-py` exige el refresh token, que el backend no recibe.
+- Sin `SUPABASE_SECRET_KEY`, el cambio de nombre y el de contraseña funcionan, y el de email responde `503` con un mensaje claro.
+- El nombre también se copia a `user_metadata.nombre` en Auth para que `get_current_user` no quede desfasado.
+- **La cuenta demo no se puede editar** (`403`): es compartida y su contraseña va en el build público del frontend, así que cualquiera podría dejarla inutilizable. Se identifica por `DEMO_EMAIL`, que tiene que coincidir con `VITE_DEMO_EMAIL`.
+- Errores de Auth: email en uso → `409`; contraseña débil o igual a la actual → `422`; el resto → `400`. Campos extra en el body → `422`.
