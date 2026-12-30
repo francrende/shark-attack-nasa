@@ -9,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from supabase_auth.errors import AuthApiError
 
 try:
+    from backend.config import get_settings
     from backend.providers.supabase_client import (
         get_admin_supabase_client,
         get_authenticated_supabase_client,
@@ -23,6 +24,7 @@ try:
         UserUpdateRequest,
     )
 except ImportError:
+    from config import get_settings
     from providers.supabase_client import (
         get_admin_supabase_client,
         get_authenticated_supabase_client,
@@ -261,10 +263,8 @@ def update_my_provinces(
     return _profile_from_row(rows[0], fallback)
 
 
-
 # Códigos de GoTrue que tienen una respuesta HTTP propia; el resto cae en 400.
 _ERRORES_AUTH_EMAIL_EN_USO = {"email_exists", "user_already_exists"}
-_ERRORES_AUTH_PASSWORD_DEBIL = {"weak_password", "same_password"}
 
 
 def _http_desde_error_auth(exc: AuthApiError) -> HTTPException:
@@ -279,7 +279,7 @@ def _http_desde_error_auth(exc: AuthApiError) -> HTTPException:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="La nueva contraseña tiene que ser distinta de la actual.",
         )
-    if codigo in _ERRORES_AUTH_PASSWORD_DEBIL:
+    if codigo == "weak_password":
         return HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="La contraseña es demasiado débil. Use al menos 6 caracteres, combinando letras y números.",
@@ -288,6 +288,11 @@ def _http_desde_error_auth(exc: AuthApiError) -> HTTPException:
         status_code=status.HTTP_400_BAD_REQUEST,
         detail=f"No fue posible actualizar la cuenta: {exc.message}",
     )
+
+
+def _es_cuenta_demo(email: str | None) -> bool:
+    demo = get_settings().demo_email.strip().casefold()
+    return bool(demo) and (email or "").strip().casefold() == demo
 
 
 def _actualizar_auth(user_id: str, cambios: dict[str, str]) -> None:
@@ -309,9 +314,10 @@ def _actualizar_auth(user_id: str, cambios: dict[str, str]) -> None:
     admin = get_admin_supabase_client()
     if admin is None:
         if "email" in cambios or "password" in cambios:
+            logger.error("Falta SUPABASE_SECRET_KEY: no se puede cambiar el correo ni la contraseña.")
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="El cambio de correo o contraseña no está disponible en este servidor. Definí SUPABASE_SECRET_KEY en backend/.env.",
+                detail="El cambio de correo o contraseña no está disponible en este momento.",
             )
         # Solo cambia el nombre: alcanza con public.profiles, que es lo que lee GET /me.
         return
@@ -339,6 +345,12 @@ def update_me(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No se envió ningún dato para actualizar.",
+        )
+
+    if _es_cuenta_demo(current_user.email):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Los datos de la cuenta de demostración no se pueden cambiar.",
         )
 
     _actualizar_auth(current_user.id, cambios)

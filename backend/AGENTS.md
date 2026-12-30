@@ -25,7 +25,7 @@ sql/schema.sql   esquema completo; sql/migraciones/ los cambios para bases exist
 
 ## Endpoints (`/api/v1`)
 
-- `auth`: `POST /register`, `POST /login`, `GET /me`, `PATCH /me` (nombre, email y contraseña; email y contraseña usan la secret key), `PATCH /me/provinces`.
+- `auth`: `POST /register`, `POST /login`, `GET /me`, `PATCH /me` (nombre, email y contraseña; email y contraseña usan la secret key; la cuenta demo, `DEMO_EMAIL`, responde 403), `PATCH /me/provinces`.
 - `fields`: CRUD en `/fields` y `/fields/{id}`. Al crear o mover un campo se completan el suelo y la topografía.
 - `campaigns`: CRUD en `/fields/{field_id}/campaigns` y `GET …/{campaign_id}/seguimiento`.
 - `labores`: CRUD en `/fields/{field_id}/labores` y `GET /fields/{field_id}/balance-nutrientes` (cálculo en `ml/nutrientes.py`).

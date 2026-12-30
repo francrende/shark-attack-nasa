@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # Modelo de lenguaje para la planilla libre. Solo backend. Vacía = detección por nombres de columna.
     anthropic_api_key: str = ""
 
+    # Cuenta demo compartida: su contraseña va en el build público del frontend, así que no se puede editar.
+    demo_email: str = "demoereia@gmail.com"
+
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",

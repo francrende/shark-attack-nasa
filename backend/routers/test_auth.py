@@ -133,6 +133,17 @@ def test_cambiar_password_no_toca_profiles(client, db, admin):
     assert "password" not in db["profiles"][0]
 
 
+@pytest.mark.parametrize("body", [{"nombre": "Otro"}, {"email": "nuevo@ejemplo.com"}, {"password": "secreta123"}])
+def test_la_cuenta_demo_no_se_puede_editar(client, db, admin, body):
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+        id=USER_ID, email="DemoEreia@gmail.com", nombre="Demo", access_token="token-de-prueba"
+    )
+    r = client.patch(URL, json=body)
+    assert r.status_code == 403
+    assert admin.llamadas == []
+    assert db["profiles"][0]["nombre"] == "Ana"
+
+
 def test_sin_token_responde_401():
     r = TestClient(app).patch(URL, json={"nombre": "Ana"})
     assert r.status_code == 401
@@ -187,4 +198,5 @@ def test_sin_secret_key_email_y_password_responden_503(client, db):
     with patch("routers.auth.get_admin_supabase_client", lambda: None):
         r = client.patch(URL, json={"email": "nuevo@ejemplo.com"})
     assert r.status_code == 503
+    assert "SUPABASE" not in r.json()["detail"]
     assert db["profiles"][0]["email"] == "productor@ejemplo.com"
