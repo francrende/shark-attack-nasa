@@ -97,7 +97,8 @@ margen_alquilado = margen_bruto − alquiler_usd_ha
 ### BACK
 
 - **Archivos nuevos:**
-  - `backend/providers/precios_granos.py`: cliente de SIO, del Banco Central y de A3. A3 queda apagado por configuración hasta tener la autorización.
+  - `backend/providers/precios_granos.py`: cliente de SIO y del Banco Central. El de A3 se agrega cuando autorice, apagado por configuración hasta entonces.
+  - `backend/services/actualizacion_precios.py`: tarea diaria en segundo plano.
   - `backend/providers/data/costos_regionales.json`: costos por región y precios a cosecha con su campaña, con la edición del informe y las celdas que no cierran (`observaciones`).
   - `backend/providers/data/departamento_a_region_costos.json`: región de cada uno de los 171 departamentos de `departamentos_pampa.json`. Sale del listado oficial de la [metodología](https://www.magyp.gob.ar/sitio/areas/analisis_economico/margenes/) del informe (Anexo I b).
   - `backend/providers/generar_costos.py`: lee el informe y la metodología en PDF y escribe los dos JSON. Se corre a mano.
@@ -111,7 +112,7 @@ margen_alquilado = margen_bruto − alquiler_usd_ha
 2. Las consultas a SIO van de a una y con 6 segundos de pausa, porque responde 429 si llegan juntas.
 3. Precio de hoy de cada grano: mediana de las últimas 5 jornadas con operaciones dentro de los últimos 30 días, en Rosario Norte. Si ahí no llega a 5, se usa el puerto con más jornadas y se muestra cuál es.
 4. Los precios se guardan en `provider_cache`, en un espacio nuevo `precios_granos` agregado a `ESPACIOS_PERSISTIDOS`, con la fecha de la última operación, el puerto y la fuente.
-5. Si una fuente falla, sigue valiendo el último precio guardado, con su fecha. Si tiene más de 30 días, el cultivo queda sin margen.
+5. Si una fuente falla, se reintenta en una hora y sigue valiendo el último precio guardado, con su fecha. Si tiene más de 30 días, el cultivo queda sin margen.
 
 **Costos**
 

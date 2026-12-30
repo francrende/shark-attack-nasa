@@ -15,9 +15,11 @@ schemas.py       todos los modelos Pydantic de request y response (el contrato c
 routers/         endpoints, sin lógica de negocio
 services/        lógica: simulation_service, datos_lote (servicio único de datos del lote), telemetry_service,
                  field_enrichment_service, reintentos_campos, seguimiento_service, historial_service, ficha_lote,
-                 margen_service (margen bruto por cultivo, funciones puras)
+                 margen_service (margen bruto por cultivo, funciones puras),
+                 actualizacion_precios (tarea diaria de precios de granos)
 providers/       clientes externos y cálculo de features: nasa_power, nasa_telemetry, srtm, soilgrids, enso,
-                 features, cache, cache_supabase, regional, resiliencia, supabase_client
+                 features, cache, cache_supabase, regional, resiliencia, supabase_client,
+                 precios_granos (SIO Granos y dólar del Banco Central)
 providers/data/  respaldos versionados: climatologia_pampa.json, oni.ascii.txt, suelo_lotes_ejemplo.json,
                  costos_regionales.json y departamento_a_region_costos.json (salen de generar_costos)
 sql/schema.sql   esquema completo; sql/migraciones/ los cambios para bases existentes. Tablas profiles,
@@ -46,7 +48,7 @@ python -m pytest -q                                   # suite completa, sin red
 python -m pytest routers/test_simulate.py -q          # un archivo
 uvicorn main:app --reload --port 8000                 # dev
 python -m providers.check_nasa_power_live             # chequeos contra APIs reales (también check_srtm_live,
-                                                      # check_soilgrids_live, check_features_live, routers.check_simulate_live)
+                                                      # check_soilgrids_live, check_features_live, check_precios_live, routers.check_simulate_live)
 python -m providers.generar_precache                  # regenera respaldos de providers/data (usa red, tarda)
 python -m providers.generar_costos --informe X.pdf    # costos por región, cada edición trimestral del informe
 ```
@@ -64,6 +66,7 @@ Producción (Render): `pip install -r requirements.txt` y `uvicorn main:app --ho
   - Cascada de respaldos: suelo ISRIC → grilla ISRIC cada 100 km → GeoINTA regional. Topografía SRTM → elevación de NASA POWER → pendiente regional.
   - Todo respaldo devuelve una entrada en `advertencias`, y el campo queda con `reintentar_soilgrids` o `reintentar_srtm` en `true`.
 - **Cola de reintentos** (`services/reintentos_campos.py`): reintenta cada 5 min hasta 12 veces, en modo `segundo_plano=True` (timeout largo, no toca el corte). `FieldResponse.reintento_en_curso` la refleja.
+- **Precios de granos** (`services/actualizacion_precios.py`): se consultan una vez por día en segundo plano y se guardan en `provider_cache`. Ningún endpoint consulta SIO ni el Banco Central: leen con `precio_de_hoy`, que devuelve `None` si el precio tiene más de 30 días. SIO exige 6 s entre consultas.
 - **Errores:** `422` para un request inválido, incluida la campaña que no corresponde a la fecha. `503` si falta un provider sin respaldo. `/simulate` nunca predice sin años análogos (da 503), mientras que `/telemetry` es tolerante y responde con aviso.
 - **I/O inyectable:** providers, reloj, cliente HTTP y cliente de Supabase se pasan como parámetros para poder testear sin red.
 
