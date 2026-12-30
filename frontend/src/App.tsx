@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Sprout } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -84,7 +84,7 @@ import type {
   UserField,
   UserProfile,
 } from './types/api'
-import { humanizeAgronomicWarnings } from './utils/formatters'
+import { formatRangoQq, humanizeAgronomicWarnings } from './utils/formatters'
 import {
   PAMPEAN_PROVINCE_IDS,
   calculateCentroid,
@@ -268,6 +268,9 @@ export function App() {
 
   // Estado agronómico y simulación What-If (campaña y cultivo anterior inician sin selección)
   const [campana, setCampana] = useState<Campana | null>(campanaVigente)
+  const [pedidosPlan, setPedidosPlan] = useState(0)
+  const irAlResultado = useRef(false)
+  const resultadoRef = useRef<HTMLDivElement>(null)
   const [cultivoAnterior, setCultivoAnterior] = useState<CultivoAnterior | null>(null)
   const [whatIf, setWhatIf] = useState<SimulacionWhatIf>({
     override_humedad_radicular_pct: null,
@@ -464,7 +467,19 @@ export function App() {
     if (!isRotationReady) return
     setSimulationError(null)
     setHasPlanned(true)
+    setPedidosPlan((n) => n + 1)
+    irAlResultado.current = true
   }
+
+  // Al planificar, el resultado queda debajo de lo visible: se lleva la vista cuando llega. Los cambios de
+  // escenario también recalculan, pero ahí la vista no se mueve.
+  const hayResultado = simulationResult !== null || simulationError !== null || avisoDatos !== null
+  useEffect(() => {
+    if (!irAlResultado.current || isSimulating || !hayResultado) return
+    irAlResultado.current = false
+    const sinMovimiento = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    resultadoRef.current?.scrollIntoView({ block: 'start', behavior: sinMovimiento ? 'auto' : 'smooth' })
+  }, [pedidosPlan, isSimulating, hayResultado])
 
   // Telemetría inmediata de Info general al seleccionar o guardar un campo (FRONT-34 / FRONT-35)
   const selectedLat = selectedCoords.lat
@@ -671,6 +686,14 @@ export function App() {
     await deleteCampaign(activeToken, selectedFieldId, id)
     setFieldCampaigns((previas) => previas.filter((c) => c.id !== id))
   }
+
+  const primeroDelRanking = simulationResult?.ranking_cultivos.find((item) => !item.motivo_no_sembrable)
+  const primerCultivo = primeroDelRanking
+    ? {
+        nombre: CULTIVOS_CATALOGO[primeroDelRanking.cultivo as CultivoId]?.nombre ?? primeroDelRanking.cultivo,
+        rinde: formatRangoQq(primeroDelRanking.rinde_kg_ha),
+      }
+    : null
 
   // Dato satelital real del lote: /simulate lo devuelve sin el escenario, igual que /telemetry.
   const telemetriaReal =
@@ -1392,15 +1415,6 @@ export function App() {
               }
             />
           )}
-          {(authStatus === 'authenticated' || authStatus === 'demo') && selectedFieldId && !isDrawingNewField && !campanaEnCurso && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">¿El lote ya está sembrado?</p>
-              <Button type="button" variant="outline" size="sm" onClick={() => setRegistrandoSiembra(true)}>
-                <Sprout aria-hidden="true" />
-                Registrar siembra
-              </Button>
-            </div>
-          )}
           <CampaignConfigPanel
             campana={campana}
             cultivoAnterior={cultivoAnterior}
@@ -1412,6 +1426,7 @@ export function App() {
             onPlan={handlePlan}
           />
 
+          <div ref={resultadoRef} className="flex scroll-mt-4 flex-col gap-4 *:shrink-0 empty:hidden">
           {hasPlanned && avisoDatos && (
             <AvisoEstadoDatos
               estado={avisoDatos}
@@ -1466,16 +1481,30 @@ export function App() {
                   aguaRaicesRealPct={
                     telemetriaReal?.indice_humedad_radicular_pct ?? null
                   }
+                  primero={primerCultivo}
+                  calculando={isSimulating}
                   onChangeWhatIf={setWhatIf}
                   onResetWhatIf={handleResetWhatIf}
                 />
               )}
             </>
           )}
+          </div>
+
+          {(authStatus === 'authenticated' || authStatus === 'demo') && selectedFieldId && !isDrawingNewField && !campanaEnCurso && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">¿El lote ya está sembrado?</p>
+              <Button type="button" variant="outline" size="sm" onClick={() => setRegistrandoSiembra(true)}>
+                <Sprout aria-hidden="true" />
+                Registrar siembra
+              </Button>
+            </div>
+          )}
         </PanelLote>
         <RegistrarSiembraDialog
           abierto={registrandoSiembra}
           onAbiertoChange={setRegistrandoSiembra}
+          cultivoSugerido={hasPlanned ? simulationResult?.recomendacion_principal.cultivo : undefined}
           onRegistrar={handleRegistrarSiembra}
         />
       </main>

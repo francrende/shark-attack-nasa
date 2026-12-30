@@ -44,6 +44,8 @@ function opcionesDe(campana: Campana) {
 interface Props {
   abierto: boolean
   onAbiertoChange: (abierto: boolean) => void
+  /** Cultivo ya elegido al abrir, si tiene seguimiento. Se puede cambiar. */
+  cultivoSugerido?: string
   /** Registra la campaña; la promesa rechaza con un mensaje para mostrar. */
   onRegistrar: (datos: DatosSiembra) => Promise<void>
 }
@@ -52,7 +54,7 @@ interface Props {
  * La campaña sale del cultivo; se ofrecen los 8 cultivos con rinde (no solo los de la campaña vigente: en
  * noviembre un trigo sembrado en junio está en su período crítico).
  */
-export function RegistrarSiembraDialog({ abierto, onAbiertoChange, onRegistrar }: Props) {
+export function RegistrarSiembraDialog({ abierto, onAbiertoChange, cultivoSugerido, onRegistrar }: Props) {
   return (
     <Dialog open={abierto} onOpenChange={onAbiertoChange}>
       <DialogContent className="sm:max-w-md">
@@ -61,20 +63,26 @@ export function RegistrarSiembraDialog({ abierto, onAbiertoChange, onRegistrar }
           <DialogDescription>Con la siembra cargada puede seguir la campaña semana a semana.</DialogDescription>
         </DialogHeader>
         {/* Se monta al abrir: el formulario arranca limpio y con la fecha de hoy al día. */}
-        <Formulario onRegistrar={onRegistrar} onCerrar={() => onAbiertoChange(false)} />
+        <Formulario cultivoSugerido={cultivoSugerido} onRegistrar={onRegistrar} onCerrar={() => onAbiertoChange(false)} />
       </DialogContent>
     </Dialog>
   )
 }
 
-function Formulario({ onRegistrar, onCerrar }: { onRegistrar: Props['onRegistrar']; onCerrar: () => void }) {
+function Formulario({
+  cultivoSugerido,
+  onRegistrar,
+  onCerrar,
+}: Pick<Props, 'cultivoSugerido' | 'onRegistrar'> & { onCerrar: () => void }) {
   const [{ hoy, minimo }] = useState(() => {
     const ahora = new Date()
     const desde = new Date(ahora)
     desde.setDate(desde.getDate() - MAX_DIAS_ATRAS)
     return { hoy: isoLocal(ahora), minimo: isoLocal(desde) }
   })
-  const [cultivo, setCultivo] = useState<CultivoId | ''>('')
+  const [cultivo, setCultivo] = useState<CultivoId | ''>(
+    () => CULTIVOS_SEGUIBLES.find((c) => c === cultivoSugerido) ?? ''
+  )
   const [fecha, setFecha] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
