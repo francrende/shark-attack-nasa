@@ -258,6 +258,23 @@ class RelieveResponse(BaseModel):
     advertencias: list[str] = Field(default_factory=list)
 
 
+class AguaCampoResponse(BaseModel):
+    """Agua en superficie que vio el satélite en el campo. Que no la haya visto no asegura que no se encharque."""
+
+    estado: Literal["disponible", "sin_datos"]
+    desde_anio: int | None = None
+    hasta_anio: int | None = None
+    # Bordes exteriores de la grilla: [sur, oeste, norte, este]
+    limites: tuple[float, float, float, float] | None = None
+    filas: int | None = None
+    columnas: int | None = None
+    # Porcentaje de las imágenes con agua en cada celda, de norte a sur y de oeste a este
+    frecuencia_pct: list[int] = Field(default_factory=list)
+    # Parte del campo donde se vio agua al menos una vez
+    superficie_pct: float | None = None
+    advertencias: list[str] = Field(default_factory=list)
+
+
 # ---------------------------------------------------------------------------
 # Campañas e Historial de Cultivos
 # ---------------------------------------------------------------------------
