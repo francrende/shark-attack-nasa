@@ -878,3 +878,24 @@ export interface HistorialResponse {
   ultimos_meses?: MesSatelital[]
   advertencias: string[]
 }
+
+/** `GET /fields/{id}/relieve`: forma del terreno para la vista 3D. */
+export interface RelieveResponse {
+  estado: 'disponible' | 'sin_datos'
+  /** Bordes exteriores de la grilla: [sur, oeste, norte, este]. */
+  limites: [number, number, number, number] | null
+  filas: number | null
+  columnas: number | null
+  /** Una altura por celda, de norte a sur y de oeste a este. */
+  alturas_m: number[]
+  /** Diferencia entre el punto más alto y el más bajo dentro del contorno. */
+  desnivel_m: number | null
+  advertencias: string[]
+}
+
+/** Relieve con su grilla: `estado === 'disponible'`. */
+export interface RelieveCampo extends RelieveResponse {
+  limites: [number, number, number, number]
+  filas: number
+  columnas: number
+}

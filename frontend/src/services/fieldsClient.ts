@@ -5,6 +5,7 @@ import type {
   SeguimientoResponse,
   FieldCreateRequest,
   FieldUpdateRequest,
+  RelieveResponse,
   UserField,
 } from '../types/api'
 import { loginUser, requestBackendJson } from './authClient'
@@ -98,6 +99,15 @@ export async function listUserFields(token: string): Promise<UserField[]> {
         : []
 
   return attachCachedPolygons(list)
+}
+
+/** Forma del terreno del campo, para dibujarlo en 3D. */
+export function fetchRelieve(token: string, fieldId: string, signal?: AbortSignal): Promise<RelieveResponse> {
+  return requestBackendJson<RelieveResponse>(
+    `/api/v1/fields/${encodeURIComponent(fieldId)}/relieve`,
+    { method: 'GET', headers: { Authorization: `Bearer ${token}` }, signal },
+    'No fue posible obtener la forma del terreno.'
+  )
 }
 
 export async function getUserField(

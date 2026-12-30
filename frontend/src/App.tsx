@@ -96,13 +96,15 @@ import { campanaVigente } from './utils/campana'
 
 type AuthStatus = 'checking' | 'authenticated' | 'demo' | 'unauthenticated'
 
-/** Vista principal según la URL: el mapa, o Gestión (#/gestion y #/gestion/lotes/<id>). */
+/** Vista principal según la URL: el mapa, un campo en 3D (#/campo/<id>) o Gestión (#/gestion y #/gestion/lotes/<id>). */
 interface RutaVista {
-  vista: 'mapa' | 'gestion'
+  vista: 'mapa' | 'campo' | 'gestion'
   loteId: string | null
 }
 
 function leerRutaVista(): RutaVista {
+  const campo = window.location.hash.match(/^#\/campo\/([\w-]+)/)
+  if (campo) return { vista: 'campo', loteId: campo[1] }
   const coincidencia = window.location.hash.match(/^#\/gestion(?:\/lotes\/([\w-]+))?/)
   return coincidencia
     ? { vista: 'gestion', loteId: coincidencia[1] ?? null }
@@ -111,6 +113,7 @@ function leerRutaVista(): RutaVista {
 
 function urlDeRutaVista(ruta: RutaVista): string {
   if (ruta.vista === 'mapa') return window.location.pathname + window.location.search
+  if (ruta.vista === 'campo') return `#/campo/${ruta.loteId}`
   return ruta.loteId ? `#/gestion/lotes/${ruta.loteId}` : '#/gestion'
 }
 
@@ -253,6 +256,7 @@ export function App() {
   const [userFields, setUserFields] = useState<UserField[]>([])
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null)
   const [isFieldsLoading, setIsFieldsLoading] = useState<boolean>(false)
+  const [camposCargados, setCamposCargados] = useState<boolean>(false)
   const [isSavingField, setIsSavingField] = useState<boolean>(false)
   const [fieldsError, setFieldsError] = useState<string | null>(null)
   const [isDrawingNewField, setIsDrawingNewField] = useState<boolean>(false)
@@ -729,14 +733,30 @@ export function App() {
     [visibleFields, selectedFieldId]
   )
 
-  // La URL manda en Gestión: al entrar por un enlace o con Atrás, los datos que se piden son los de ese lote.
+  // La URL manda en Gestión y en la vista de un campo: al entrar por un enlace o con Atrás, los datos que se piden son los de ese lote.
   useEffect(() => {
-    if (rutaVista.vista !== 'gestion' || rutaVista.loteId === selectedFieldId) return
+    if (rutaVista.vista === 'mapa' || rutaVista.loteId === selectedFieldId) return
     const lote = visibleFields.find((f) => f.id === rutaVista.loteId)
     if (!lote) return
     setSelectedFieldId(lote.id)
     setSelectedCoords({ lat: lote.lat, lon: lote.lon })
   }, [rutaVista, visibleFields, selectedFieldId])
+
+  const campoAbierto = useMemo(() => {
+    if (rutaVista.vista !== 'campo' || isDrawingNewField || editingPolygonField) return null
+    const campo = visibleFields.find((f) => f.id === rutaVista.loteId)
+    return campo?.polygon && campo.polygon.length >= 3 ? campo : null
+  }, [rutaVista, visibleFields, isDrawingNewField, editingPolygonField])
+
+  // Un enlace a un campo que no existe, es de otra cuenta o no tiene contorno vuelve al mapa.
+  useEffect(() => {
+    if (rutaVista.vista !== 'campo' || campoAbierto || !camposCargados || !isProvinceFilterApplied) return
+    // Reemplaza la dirección para que Atrás no vuelva al enlace roto; el cambio lo toma el efecto de la URL.
+    window.location.replace('#')
+    if (!isDrawingNewField && !editingPolygonField) toast.info('No fue posible abrir ese campo. Elija uno en el mapa.')
+  }, [rutaVista, campoAbierto, camposCargados, isProvinceFilterApplied, isDrawingNewField, editingPolygonField])
+
+  const handleCerrarCampo = useCallback(() => navegarA({ vista: 'mapa', loteId: null }), [navegarA])
 
   // Polling cada 30 s mientras el campo seleccionado tenga reintento_en_curso = true (FRONT-42)
   useEffect(() => {
@@ -878,6 +898,7 @@ export function App() {
         const fields = await listUserFields(token)
         if (cancelled) return
         setUserFields(fields)
+        setCamposCargados(true)
         // La selección de campo la resuelve el efecto de filtro por provincias
       } catch (err) {
         if (cancelled) return
@@ -910,6 +931,20 @@ export function App() {
       override_humedad_radicular_pct: null,
       variacion_lluvia_esperada_pct: 0,
     })
+  }
+
+  /** Clic sobre el campo en el mapa: lo selecciona y entra en su vista. */
+  const handleAbrirCampo = (field: UserField) => {
+    if (!field.polygon || field.polygon.length < 3) {
+      handleSelectUserField(field)
+      toast.info('Para ver el campo en 3D falta marcar su contorno.', {
+        action: { label: 'Marcar contorno', onClick: () => handleStartEditingPolygon(field) },
+      })
+      return
+    }
+    if (field.id !== selectedFieldId) handleSelectUserField(field)
+    else setMapSearchTarget(null)
+    navegarA({ vista: 'campo', loteId: field.id })
   }
 
   const handleSelectSearchLocation = useCallback((result: MapSearchResult) => {
@@ -1248,7 +1283,10 @@ export function App() {
     setAuthStatus('unauthenticated')
   }
 
-  if (authStatus === 'checking') return <CargaSesion vista={rutaVista.vista} />
+  // La vista de un campo es parte del mapa: comparten encabezado y panel.
+  const vistaPrincipal = rutaVista.vista === 'gestion' ? 'gestion' : 'mapa'
+
+  if (authStatus === 'checking') return <CargaSesion vista={vistaPrincipal} />
 
   if (authStatus === 'unauthenticated') {
     return (
@@ -1285,7 +1323,7 @@ export function App() {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
       <AppHeader
-        vista={rutaVista.vista}
+        vista={vistaPrincipal}
         esDemo={authStatus === 'demo'}
         onCambiarVista={(vista) => {
           if (vista === 'gestion') setSettingsScope(null)
@@ -1351,7 +1389,7 @@ export function App() {
       ) : (
       <main className="relative isolate flex min-h-0 flex-1 overflow-hidden">
         <section className="relative isolate min-w-0 flex-1" aria-label="Mapa">
-          <BarraLotes
+          {!campoAbierto && <BarraLotes
             fields={visibleFields}
             selectedFieldId={selectedFieldId}
             selectedProvinces={selectedProvinces}
@@ -1372,12 +1410,14 @@ export function App() {
             onUndoVertex={handleUndoVertex}
             onClearPolygon={handleClearPolygon}
             onSaveField={handleSaveNewField}
-          />
+          />}
           <Suspense fallback={<div className="size-full bg-muted" />}>
             <MapView
               selectedCoords={selectedCoords}
               userFields={visibleFields}
               selectedFieldId={selectedFieldId}
+              campoAbierto={campoAbierto}
+              token={activeToken}
               editingFieldId={editingPolygonField?.id ?? null}
               isDrawingNewField={dibujando}
               customPolygon={customPolygon}
@@ -1385,7 +1425,8 @@ export function App() {
               searchTarget={mapSearchTarget}
               fieldFocusRequestId={fieldFocusRequestId}
               onOutsideProvinceClick={setFieldsError}
-              onSelectUserField={handleSelectUserField}
+              onAbrirCampo={handleAbrirCampo}
+              onCerrarCampo={handleCerrarCampo}
               onUpdateCustomPolygon={handleUpdateCustomPolygon}
             />
           </Suspense>
