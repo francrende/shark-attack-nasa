@@ -11,6 +11,10 @@ type GeoPosition = [number, number]
 /** Anillo lineal GeoJSON (cerrado). */
 type GeoRing = GeoPosition[]
 
+/** Imagen satelital del mapa. La vista 3D usa la misma, para que el campo se vea igual en las dos. */
+export const URL_IMAGEN_SATELITAL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+
 export interface ProvinceProperties {
   id: string
   indec_id: string

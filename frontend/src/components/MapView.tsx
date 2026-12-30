@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import {
   CircleMarker,
@@ -22,7 +22,9 @@ import {
   getProvinceLatLngPolygons,
   getProvincesBounds,
   isPointInProvinces,
+  URL_IMAGEN_SATELITAL,
 } from '../utils/geo'
+import { CampoAbierto } from './campo3d/CampoAbierto'
 
 const OUTSIDE_PROVINCE_MESSAGE =
   'El punto está fuera de las provincias seleccionadas en la Región Pampeana.'
@@ -55,6 +57,9 @@ interface MapViewProps {
   selectedCoords: Coordenadas
   userFields: UserField[]
   selectedFieldId: string | null
+  /** Campo cuya vista 3D está abierta, o null con el mapa a la vista. */
+  campoAbierto: UserField | null
+  token: string | null
   editingFieldId?: string | null
   isDrawingNewField: boolean
   customPolygon: [number, number][]
@@ -62,7 +67,9 @@ interface MapViewProps {
   searchTarget?: SearchCameraTarget | null
   fieldFocusRequestId?: number
   onOutsideProvinceClick?: (message: string) => void
-  onSelectUserField: (field: UserField) => void
+  /** Clic sobre un campo del mapa. Elegirlo en la lista no pasa por acá. */
+  onAbrirCampo: (field: UserField) => void
+  onCerrarCampo: () => void
   onUpdateCustomPolygon: (
     points: [number, number][],
     centroid?: Coordenadas
@@ -101,6 +108,7 @@ function MapCameraController({
   boundsMaxZoom,
   searchRequestId,
   fieldFocusRequestId,
+  pausada,
 }: {
   targetCoords: Coordenadas
   zoom: number
@@ -109,8 +117,15 @@ function MapCameraController({
   boundsMaxZoom?: number
   searchRequestId: number
   fieldFocusRequestId: number
+  /** Con un campo abierto, la cámara la maneja su vista. */
+  pausada: boolean
 }) {
   const map = useMap()
+  // En una ref: al cerrar el campo el mapa vuelve a donde estaba, no tiene que encuadrar de nuevo.
+  const enPausa = useRef(pausada)
+  useEffect(() => {
+    enPausa.current = pausada
+  }, [pausada])
   const [[south, west], [north, east]] = fitBoundsTarget ?? [
     [0, 0],
     [0, 0],
@@ -118,6 +133,7 @@ function MapCameraController({
   const hasBounds = fitBoundsTarget !== null
 
   useEffect(() => {
+    if (enPausa.current) return
     const animate = !prefersReducedMotion()
     map.stop()
     if (hasBounds) {
@@ -199,6 +215,8 @@ export function MapView({
   selectedCoords,
   userFields,
   selectedFieldId,
+  campoAbierto,
+  token,
   editingFieldId = null,
   isDrawingNewField,
   customPolygon,
@@ -206,9 +224,15 @@ export function MapView({
   searchTarget = null,
   fieldFocusRequestId = 0,
   onOutsideProvinceClick,
-  onSelectUserField,
+  onAbrirCampo,
+  onCerrarCampo,
   onUpdateCustomPolygon,
 }: MapViewProps) {
+  const [mapa, setMapa] = useState<L.Map | null>(null)
+  const vistaPrevia = useRef<{ centro: [number, number]; zoom: number } | null>(null)
+  // Sigue presente después de cerrar, hasta que termina la animación de salida.
+  const [campoEnVista, setCampoEnVista] = useState<UserField | null>(campoAbierto)
+  if (campoAbierto && campoAbierto.id !== campoEnVista?.id) setCampoEnVista(campoAbierto)
   const provinceBounds = useMemo(
     () => getProvincesBounds(selectedProvinces),
     [selectedProvinces]
@@ -339,9 +363,11 @@ export function MapView({
       : undefined
 
   return (
-    <div className="size-full">
+    <div className="relative size-full">
+      <div className="size-full" inert={campoEnVista !== null}>
       {/* VISOR SATELITAL LEAFLET */}
       <MapContainer
+        ref={setMapa}
         center={[selectedCoords.lat, selectedCoords.lon]}
         zoom={13}
         className="z-[1] size-full"
@@ -355,6 +381,7 @@ export function MapView({
           boundsMaxZoom={activeBoundsMaxZoom}
           searchRequestId={searchTarget?.requestId ?? 0}
           fieldFocusRequestId={fieldFocusRequestId}
+          pausada={campoEnVista !== null}
         />
         <AjusteDeTamano />
         <MapInteractionHandler
@@ -364,8 +391,10 @@ export function MapView({
 
         {/* 1. Capa Base ("Mapa satelital" Esri WorldImagery) */}
         <TileLayer
-          url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+          url={URL_IMAGEN_SATELITAL}
           maxZoom={18}
+          // La vista 3D reutiliza estas imágenes: pedidas igual, salen de la caché del navegador.
+          crossOrigin="anonymous"
         />
 
         {/* 2. Etiquetas de Localidades y Caminos */}
@@ -398,7 +427,9 @@ export function MapView({
           const clave = `${field.id}-${isDrawingNewField ? 'fijo' : 'activo'}`
           const { hex: fieldColor } = getFieldColorByIndex(idx)
 
-          const fillOpacity = isSelected ? 0.65 : 0.24
+          // Con la vista abierta se ve la foto del campo sin color encima, igual que en el 3D.
+          const enVista = field.id === campoEnVista?.id
+          const fillOpacity = enVista ? 0 : campoEnVista ? 0.08 : isSelected ? 0.65 : 0.24
 
           const tooltipContent = (
             <Tooltip sticky direction="top">
@@ -425,7 +456,7 @@ export function MapView({
                   fillOpacity,
                 }}
                 eventHandlers={{
-                  click: () => onSelectUserField(field),
+                  click: () => onAbrirCampo(field),
                 }}
               >
                 {tooltipContent}
@@ -446,7 +477,7 @@ export function MapView({
                 fillOpacity: 0.75,
               }}
               eventHandlers={{
-                click: () => onSelectUserField(field),
+                click: () => onAbrirCampo(field),
               }}
             >
               {tooltipContent}
@@ -573,6 +604,20 @@ export function MapView({
         )}
 
       </MapContainer>
+      </div>
+      {mapa && campoEnVista && (
+        <CampoAbierto
+          key={campoEnVista.id}
+          mapa={mapa}
+          campo={campoEnVista}
+          token={token}
+          color={getFieldColorByIndex(userFields.findIndex((f) => f.id === campoEnVista.id)).hex}
+          cerrando={campoAbierto === null}
+          vistaPrevia={vistaPrevia}
+          onVolver={onCerrarCampo}
+          onCerrado={() => setCampoEnVista(null)}
+        />
+      )}
     </div>
   )
 }

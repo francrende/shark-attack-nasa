@@ -7,16 +7,17 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 try:
     from backend.providers.supabase_client import get_authenticated_supabase_client
     from backend.routers.auth import AuthenticatedUser, get_current_user
-    from backend.schemas import FieldCreate, FieldResponse, FieldUpdate
+    from backend.schemas import FieldCreate, FieldResponse, FieldUpdate, RelieveResponse
     from backend.services.field_enrichment_service import FieldEnricher, enriquecer_datos_campo
 except ImportError:
     from providers.supabase_client import get_authenticated_supabase_client
     from routers.auth import AuthenticatedUser, get_current_user
-    from schemas import FieldCreate, FieldResponse, FieldUpdate
+    from schemas import FieldCreate, FieldResponse, FieldUpdate, RelieveResponse
     from services.field_enrichment_service import FieldEnricher, enriquecer_datos_campo
 
 # BACK-25: siempre por el mismo nombre de módulo que main.py, para compartir la misma cola global.
 from services.reintentos_campos import en_curso, obtener_cola  # noqa: E402
+from providers.relieve import LectorAlturas, leer_copernicus, obtener_relieve  # noqa: E402
 
 router = APIRouter(prefix="/api/v1/fields", tags=["Fields"])
 
@@ -36,6 +37,11 @@ def _encolar_reintento(row: dict) -> None:
 def get_field_enricher() -> FieldEnricher:
     """Dependencia sobreescribible en tests para poblar suelo y topografía al crear/mover un campo."""
     return enriquecer_datos_campo
+
+
+def get_lector_alturas() -> LectorAlturas:
+    """Dependencia sobreescribible en tests para no leer el relieve de la red."""
+    return leer_copernicus
 
 
 @router.get("", response_model=list[FieldResponse])
@@ -95,6 +101,21 @@ def get_field(
             detail="Campo no encontrado.",
         )
     return _respuesta(result.data)
+
+
+# Sin async: la lectura del relieve bloquea y FastAPI la corre en otro hilo.
+@router.get("/{field_id}/relieve", response_model=RelieveResponse)
+def get_relieve(
+    field_id: UUID,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    leer: LectorAlturas = Depends(get_lector_alturas),
+) -> RelieveResponse:
+    """Forma del terreno del campo para dibujarlo en 3D. Es aproximada: no mide riesgo."""
+    client = get_authenticated_supabase_client(current_user.access_token)
+    result = client.table("fields").select("id, polygon").eq("id", str(field_id)).maybe_single().execute()
+    if not result or not result.data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campo no encontrado.")
+    return RelieveResponse(**obtener_relieve(result.data.get("polygon"), leer))
 
 
 @router.patch("/{field_id}", response_model=FieldResponse)

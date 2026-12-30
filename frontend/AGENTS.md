@@ -4,7 +4,7 @@ Lo global está en el [`AGENTS.md`](../AGENTS.md) de la raíz.
 
 ## Stack
 
-React 19, TypeScript 7 (strict), Vite 8, react-leaflet 5 + Leaflet, lucide-react y oxlint. **Tailwind v4 + shadcn/ui** (`src/components/ui/`), con los tokens en `src/index.css`. También `motion` (animaciones), `vaul` (panel deslizable), `sonner` (toasts), `@tanstack/react-table` v9 (tablas) y `react-dropzone` (archivos). No sumes otras librerías de UI sin preguntar.
+React 19, TypeScript 7 (strict), Vite 8, react-leaflet 5 + Leaflet, lucide-react y oxlint. **Tailwind v4 + shadcn/ui** (`src/components/ui/`), con los tokens en `src/index.css`. También `motion` (animaciones), `vaul` (panel deslizable), `sonner` (toasts), `@tanstack/react-table` v9 (tablas), `react-dropzone` (archivos) y `three` (vista 3D del campo, sin react-three-fiber). No sumes otras librerías de UI sin preguntar.
 
 Antes de tocar la interfaz, leé [`ui-design.mdc`](../.cursor/rules/ui-design.mdc) (paleta y jerarquía) y [`shadcn.mdc`](../.cursor/rules/shadcn.mdc) (componentes).
 
@@ -15,6 +15,7 @@ src/App.tsx            shell: sesión, selección de región, campos, pestañas 
 src/components/        presentacionales: vista Mapa (MapView, BarraLotes, PanelLote, RecommendationPanel, ...)
                        y piezas compartidas (Seccion, Aviso, EstadoVacio, Selector, Medidor, Desplegable)
 src/components/ui/     shadcn/ui: sin lógica de negocio
+src/components/campo3d/ vista 3D de un campo: nace del mapa al hacer clic en su contorno
 src/gestion/           vista Gestión: ficha del lote, tablas, formularios e importador de planillas
 src/hooks/, src/lib/   useMediaQuery y cn()
 src/services/          único lugar con fetch: apiClient (simulate, telemetry, historial), authClient,
@@ -100,6 +101,12 @@ Español formal, sin voseo ("Seleccione", no "Tocá"). Frases de 20 palabras o m
 - **CSS anterior:** `src/App.css` está en la capa `legado` y solo cubre ingreso, selección de región y ajustes. No le agregues reglas: al migrar una pantalla, borrá las suyas.
 - **Leaflet y el tamaño:** `AjusteDeTamano` avisa a Leaflet cuando el panel cambia el ancho del mapa. `interactive` se lee solo al crear la capa.
 - **Leaflet `pathOptions`** exige colores literales: van en `mapColors.ts`, nunca inline.
+- **Vista 3D del campo (`#/campo/<id>`):**
+  - Entra solo el clic sobre el campo en el mapa. Elegirlo en la lista lo selecciona, sin animación.
+  - `three` se importa solo desde `campo3d/escena.ts`, que se descarga al abrir un campo. No lo importes desde otro lado: pesaría en la carga del mapa.
+  - El 3D arranca calcado sobre el mapa. Por eso usa su misma proyección, la misma imagen (`URL_IMAGEN_SATELITAL`) y materiales sin luces.
+  - El relieve se aumenta 3 veces como máximo: con más, el campo se deforma. Las alturas se leen con colores y curvas de nivel (`campo3d/alturas.ts`), sin azul, porque un bajo no siempre junta agua.
+  - Con un campo abierto, la cámara del mapa la maneja `CampoAbierto`; `MapCameraController` queda en pausa.
 - **Modo demo:** no llama a `PATCH /auth/me/provinces` y guarda la selección en memoria.
 - **Polling de `reintento_en_curso`:** se consulta `GET /fields/{id}` cada 30 s solo mientras sea `true`.
 - `npm run lint` tiene warnings previos en `App.tsx` (`set-state-in-effect`, `exhaustive-deps`). No sumes nuevos.
