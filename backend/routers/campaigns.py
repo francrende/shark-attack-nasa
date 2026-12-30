@@ -176,9 +176,11 @@ from typing import Any, Protocol  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 
 from providers.nasa_power import NasaPowerUnavailable  # noqa: E402
+from providers.precios_granos import precios_de_hoy  # noqa: E402
 from providers.soilgrids import SoilGridsUnavailable  # noqa: E402
 from providers.srtm import SrtmUnavailable  # noqa: E402
 from schemas import SeguimientoResponse  # noqa: E402
+from services.margen_service import precio_hoy_de_cultivo  # noqa: E402
 from services.seguimiento_service import (  # noqa: E402
     ConstructorSeguimiento,
     SeguimientoInvalido,
@@ -269,7 +271,8 @@ async def seguimiento_campaign(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    salida = SeguimientoResponse.model_validate(respuesta).model_dump(mode="json")
+    # El precio cambia todos los días: no se guarda con el seguimiento, que puede quedar fijo.
+    salida = SeguimientoResponse.model_validate(respuesta).model_dump(mode="json", exclude={"precio_hoy"})
     if es_nueva:
         try:
             simulacion = dict(campana.get("simulacion_json") or {})
@@ -277,4 +280,6 @@ async def seguimiento_campaign(
             store.save_simulacion_json(campaign_id, current_user.access_token, simulacion)
         except Exception:  # noqa: BLE001 - guardar es una optimización: el resultado se devuelve igual
             pass
-    return salida
+    activa = not campana.get("fecha_fin")
+    precio = precio_hoy_de_cultivo(str(campana["cultivo"]), precios_de_hoy(hoy)) if activa else None
+    return {**salida, "precio_hoy": precio}

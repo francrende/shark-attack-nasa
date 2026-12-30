@@ -189,3 +189,39 @@ def test_calendarios_observados_indexan_desde_el_1_de_enero():
     )
     ev, _ = calendarios_observados(serie, hasta)
     assert ev[2026][(date(2026, 11, 20) - desde).days] == "1"  # tormenta ese día exacto
+
+
+# ---------- Precio actual del cultivo sembrado ----------
+
+from providers.cache import CacheMemoria, configurar_cache, obtener_cache  # noqa: E402
+from providers.precios_granos import ESPACIO_PRECIOS  # noqa: E402
+
+
+@pytest.fixture
+def precio_soja():
+    previa = obtener_cache()
+    configurar_cache(CacheMemoria())
+
+    def guardar(usd_t: float, fecha: date) -> None:
+        valor = {"usd_t": usd_t, "fecha": fecha.isoformat(), "puerto": "Rosario Norte", "jornadas": 5}
+        obtener_cache().set(ESPACIO_PRECIOS, "soja", valor)
+
+    yield guardar
+    configurar_cache(previa)
+
+
+def test_el_precio_es_el_de_hoy_aunque_el_seguimiento_este_guardado(cliente, precio_soja):
+    hoy = cliente.estado["hoy"]
+    precio_soja(353.0, hoy)
+    assert cliente.get(URL).json()["precio_hoy"]["usd_t"] == 353.0
+    assert "precio_hoy" not in cliente.store.guardado["seguimiento"]
+    precio_soja(360.0, hoy)
+    assert cliente.get(URL).json()["precio_hoy"]["usd_t"] == 360.0
+    assert cliente.estado["llamadas"] == 1  # el seguimiento no se recalculó
+
+
+def test_una_campana_cerrada_o_sin_precio_no_trae_precio(cliente, precio_soja):
+    assert cliente.get(URL).json()["precio_hoy"] is None
+    precio_soja(353.0, cliente.estado["hoy"])
+    cliente.store.campana["fecha_fin"] = cliente.estado["hoy"].isoformat()
+    assert cliente.get(URL).json()["precio_hoy"] is None

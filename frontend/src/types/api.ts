@@ -551,6 +551,8 @@ export interface SeguimientoResponse {
   rango_por_avance: boolean
   calculado_el: string
   advertencias: string[]
+  /** Precio actual del cultivo sembrado; null si la campaña ya se cerró o no hay precio. */
+  precio_hoy?: PrecioGrano | null
 }
 
 export interface SubScores {
@@ -637,6 +639,42 @@ export interface AnalisisObjetivo {
   es_recomendado: boolean
 }
 
+/** Precio de un grano: el de hoy (`sio`, con puerto) o a cosecha (`informe`, con mes de entrega AAAA-MM). */
+export interface PrecioGrano {
+  usd_t: number
+  fecha: string
+  fuente: 'sio' | 'informe'
+  puerto?: string | null
+  entrega?: string | null
+}
+
+/** Margen bruto en USD/ha con un precio. No incluye alquiler. */
+export interface MargenConPrecio {
+  precio: PrecioGrano
+  esperado_usd_ha: number
+  anio_malo_usd_ha?: number | null
+  anio_bueno_usd_ha?: number | null
+  /** Para pasar el alquiler (quintales de soja) a dólares. */
+  precio_soja_usd_t?: number | null
+}
+
+export type TipoPrecio = 'a_cosecha' | 'hoy'
+
+/** Margen bruto estimado del cultivo. Sin dato, `motivo_sin_dato` dice por qué. */
+export interface Margen {
+  a_cosecha?: MargenConPrecio | null
+  hoy?: MargenConPrecio | null
+  /** Alquiler de referencia de la región, en quintales de soja por hectárea y por año. */
+  alquiler_referencia_qq_soja_ha?: number | null
+  /** Parte del alquiler anual que paga este cultivo. */
+  alquiler_proporcion: number
+  costos_region?: string | null
+  /** Edición del informe de costos (AAAA-MM). */
+  costos_edicion?: string | null
+  motivo_sin_dato?: string | null
+  advertencias: string[]
+}
+
 export interface RankingCultivoItem extends CamposDistribucionPredictiva {
   cultivo: CultivoId | string
   /** Puntaje con igual peso para clima y suelo (enfoque de equilibrio). */
@@ -651,6 +689,7 @@ export interface RankingCultivoItem extends CamposDistribucionPredictiva {
   score_hidroclimatico_p10?: number
   anios_desfavorables?: number
   anios_evaluados?: number
+  margen?: Margen | null
 }
 
 export interface SimulateResponse {
@@ -663,6 +702,8 @@ export interface SimulateResponse {
   /** Qué se gana y qué se resigna con cada enfoque, en lenguaje de productor. */
   resumen_objetivos?: string
   ranking_cultivos: RankingCultivoItem[]
+  /** Precio con el que se comparan los márgenes: el mismo tipo para todos los cultivos. */
+  precio_para_comparar?: TipoPrecio | null
   advertencias?: string[]
   /** ML-17: departamento MAGyP de referencia; null fuera de cobertura. */
   departamento_referencia?: DepartamentoReferencia | null

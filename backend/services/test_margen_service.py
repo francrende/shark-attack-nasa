@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 
 import pytest
 
 from ml.departamentos import DEPARTAMENTOS_JSON
+from providers.precios_granos import PrecioGrano
 from services import margen_service as m
 
 ROSARIO = "82084"
@@ -112,3 +114,97 @@ def test_avisa_costo_compartido_del_maiz_y_rinde_muy_distinto():
     assert m.advertencias("maiz_tardio", 7800, maiz) == [m.AVISO_MAIZ]
     assert m.advertencias("maiz_temprano", 5000, maiz) == [m.AVISO_MAIZ, m.AVISO_RINDE]
     assert m.advertencias("sorgo", None, _costos("sorgo", "nucleo_norte")) == []
+
+
+# --- Precios y respuesta de la API ---
+
+VERANO, INVIERNO = date(2026, 12, 30), date(2027, 3, 1)  # días en que se planifica cada campaña
+RINDE = {"anio_malo": 2500.0, "esperado": 3400.0, "anio_bueno": 4100.0, "normal": 3400.0, "motivo_sin_dato": None}
+
+
+def _precios(**usd_t: float) -> dict[str, PrecioGrano]:
+    return {g: PrecioGrano(v, date(2026, 12, 29), "Rosario Norte", 5) for g, v in usd_t.items()}
+
+
+def _item(cultivo: str, campana: str, hoy: date, precios, **extra) -> dict:
+    return {"cultivo": cultivo, "margen": m.margen_de_cultivo(cultivo, ROSARIO, RINDE, campana, hoy, precios)} | extra
+
+
+@pytest.mark.parametrize(
+    ("campana", "hoy", "anio"),
+    [
+        ("verano", date(2026, 8, 20), 2027),
+        ("verano", date(2026, 12, 30), 2027),
+        ("verano", date(2027, 2, 10), 2027),
+        ("invierno", date(2027, 2, 20), 2028),
+        ("invierno", date(2027, 8, 10), 2028),
+    ],
+)
+def test_anio_de_cosecha(campana, hoy, anio):
+    assert m.anio_de_cosecha(campana, hoy) == anio
+
+
+def test_el_precio_a_cosecha_de_otra_campana_no_se_usa():
+    assert m.precio_a_cosecha("soja_primera", "verano", VERANO)["entrega"] == "2027-05"
+    assert m.precio_a_cosecha("cebada", "invierno", date(2026, 6, 1))["entrega"] == "2027-01"
+    assert m.precio_a_cosecha("cebada", "invierno", INVIERNO) is None
+
+
+def test_margen_con_los_dos_precios_y_los_datos_del_alquiler():
+    r = m.margen_de_cultivo("soja_segunda", ROSARIO, RINDE, "verano", VERANO, _precios(soja=353.0))
+    assert r["a_cosecha"]["precio"]["fecha"] == date(2026, 9, 30)
+    assert r["a_cosecha"]["precio_soja_usd_t"] == 360.0 and r["hoy"]["precio_soja_usd_t"] == 353.0
+    assert r["hoy"]["esperado_usd_ha"] < r["a_cosecha"]["esperado_usd_ha"]
+    assert (r["alquiler_referencia_qq_soja_ha"], r["alquiler_proporcion"]) == (18.0, 0.6)
+    assert r["motivo_sin_dato"] is None
+
+
+@pytest.mark.parametrize(
+    ("cultivo", "rinde", "motivo"),
+    [
+        ("vicia_cobertura", None, m.MOTIVO_COBERTURA),
+        ("trigo", {"esperado": None, "motivo_sin_dato": "Pocas campañas."}, "Pocas campañas."),
+        ("trigo", None, m.MOTIVO_SIN_RINDE),
+        ("trigo", RINDE, m.MOTIVO_SIN_PRECIO),
+    ],
+)
+def test_sin_margen_dice_el_motivo(cultivo, rinde, motivo):
+    r = m.margen_de_cultivo(cultivo, ROSARIO, rinde, "invierno", INVIERNO, {})
+    assert r["motivo_sin_dato"] == motivo
+    assert not r.get("a_cosecha") and not r.get("hoy")
+
+
+def test_compara_a_cosecha_si_todos_tienen_ese_precio():
+    items = [_item(c, "verano", VERANO, _precios(soja=353.0, maiz=180.0)) for c in ("soja_primera", "maiz_tardio")]
+    assert m.precio_para_comparar(items) == "a_cosecha"
+
+
+def test_si_a_uno_le_falta_el_precio_a_cosecha_se_comparan_con_el_de_hoy():
+    precios = _precios(soja=353.0, trigo=204.5, cebada=179.5)
+    trigo, cebada = (_item(c, "invierno", INVIERNO, precios) for c in ("trigo", "cebada"))
+    trigo["margen"]["a_cosecha"] = trigo["margen"]["hoy"]  # como si A3 publicara el del trigo
+    assert m.precio_para_comparar([trigo, cebada]) == "hoy"
+
+
+def test_un_cultivo_que_no_se_puede_sembrar_o_sin_margen_no_define_la_comparacion():
+    precios = _precios(soja=353.0, maiz=180.0)
+    soja = _item("soja_primera", "verano", VERANO, precios)
+    maiz = _item("maiz_temprano", "verano", VERANO, precios, motivo_no_sembrable="Ya pasó la fecha.")
+    maiz["margen"]["a_cosecha"] = None
+    vicia = _item("vicia_cobertura", "invierno", INVIERNO, precios)
+    assert m.precio_para_comparar([soja, maiz, vicia]) == "a_cosecha"
+    assert m.precio_para_comparar([vicia]) is None
+
+
+def test_agregar_margen_no_cambia_el_orden_ni_el_puntaje():
+    ranking = [{"cultivo": c, "score_final": s, "rinde_kg_ha": RINDE} for c, s in (("sorgo", 60.0), ("soja_primera", 70.0))]
+    respuesta = {"departamento_referencia": {"codigo": ROSARIO}, "ranking_cultivos": ranking}
+    m.agregar_margen(respuesta, "verano", VERANO, _precios(soja=353.0))
+    assert [(i["cultivo"], i["score_final"]) for i in ranking] == [("sorgo", 60.0), ("soja_primera", 70.0)]
+
+
+def test_fuera_de_la_zona_ningun_cultivo_tiene_margen():
+    respuesta = {"departamento_referencia": None, "ranking_cultivos": [{"cultivo": "sorgo", "rinde_kg_ha": None}]}
+    m.agregar_margen(respuesta, "verano", VERANO, {})
+    assert respuesta["ranking_cultivos"][0]["margen"] == {"motivo_sin_dato": m.MOTIVO_FUERA_DE_ZONA}
+    assert respuesta["precio_para_comparar"] is None

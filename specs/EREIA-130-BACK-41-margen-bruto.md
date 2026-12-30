@@ -128,7 +128,7 @@ margen_alquilado = margen_bruto − alquiler_usd_ha
 class PrecioGranoOut(BaseModel):
     usd_t: float
     fecha: date
-    fuente: Literal["sio", "a3", "informe"]
+    fuente: Literal["sio", "informe"]      # "a3" se suma cuando autorice
     puerto: str | None = None
     entrega: str | None = None             # "2027-05" en el precio a cosecha
 
@@ -153,7 +153,7 @@ class MargenOut(BaseModel):
 ```
 
 - El backend manda la referencia y los datos para calcular el alquiler; la cuenta final la hace el frontend, porque el productor puede cambiar los quintales.
-- `SimulateResponse` suma `precio_para_comparar: Literal["a_cosecha", "hoy"] | None`, según la regla para comparar.
+- `SimulateResponse` suma `precio_para_comparar: Literal["a_cosecha", "hoy"] | None`, según la regla para comparar. No cuentan los cultivos que hoy no se pueden sembrar ni los que no tienen margen.
 - `SeguimientoResponse` suma `precio_hoy: PrecioGranoOut | None`. Se agrega **después** de leer el seguimiento guardado y no se guarda con él: si no, una campaña terminada mostraría un precio viejo.
 - El margen se agrega en `simulation_service`, después del predictor. **No se toca `backend/ml/`** ni cambian el puntaje o el orden del ranking.
 - Los valores se redondean a 5 USD/ha para no sugerir una precisión que no hay.
@@ -200,7 +200,7 @@ class MargenOut(BaseModel):
 
 **Sin efectos secundarios**
 
-- [ ] El puntaje y el orden del ranking no cambian. En `simulate_golden_back24.json` las únicas diferencias son `margen` y `precio_para_comparar`.
+- [ ] El puntaje y el orden del ranking no cambian. El test compara la respuesta sin `margen` ni `precio_para_comparar` contra `simulate_golden_back24.json`, que no cambia.
 
 **Pantalla**
 

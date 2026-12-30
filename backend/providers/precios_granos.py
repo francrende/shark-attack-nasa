@@ -191,6 +191,12 @@ async def actualizar_precios(
     return precios
 
 
+def precios_de_hoy(hoy: date, *, cache: Cache | None = None) -> dict[str, PrecioGrano]:
+    """``precio_de_hoy`` de todos los granos que tienen uno vigente."""
+    precios = {g: precio_de_hoy(g, hoy, cache=cache) for g in PRODUCTOS_SIO}
+    return {g: p for g, p in precios.items() if p is not None}
+
+
 def precio_de_hoy(grano: str, hoy: date, *, cache: Cache | None = None) -> PrecioGrano | None:
     """Último precio guardado, sin red. ``None`` si no hay o si tiene más de 30 días."""
     datos = (cache or obtener_cache()).get(ESPACIO_PRECIOS, grano)
