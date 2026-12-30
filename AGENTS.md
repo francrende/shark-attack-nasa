@@ -8,7 +8,7 @@ Plataforma AgTech de apoyo a la decisión para la Región Pampeana argentina (Bu
 | :--- | :--- | :--- | :--- |
 | **BACK** | `backend/` (sin `ml/` ni `services/rotation_matrix.py`) | Python 3.14 + FastAPI + Supabase | [`backend/AGENTS.md`](backend/AGENTS.md) |
 | **ML** | `backend/ml/` + `backend/services/rotation_matrix.py` | scikit-learn (HistGradientBoosting), pandas | [`backend/ml/AGENTS.md`](backend/ml/AGENTS.md) |
-| **FRONT** | `frontend/` | React 19 + TypeScript + Vite + react-leaflet | [`frontend/AGENTS.md`](frontend/AGENTS.md) |
+| **FRONT** | `frontend/` | React 19 + TypeScript + Vite + Tailwind/shadcn + react-leaflet | [`frontend/AGENTS.md`](frontend/AGENTS.md) |
 
 **Cómo se comunican:**
 
@@ -94,4 +94,4 @@ cp .env.example .env.local                            # VITE_API_URL y usuario d
 npm run dev
 ```
 
-El esquema de base está en `backend/sql/schema.sql` y se aplica a mano en el SQL Editor de Supabase.
+El esquema de base está en `backend/sql/schema.sql` (completo, para una base nueva) y los cambios sobre una base existente en `backend/sql/migraciones/`. Se aplican a mano en el SQL Editor de Supabase.

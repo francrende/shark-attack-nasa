@@ -34,6 +34,7 @@ TTL_DIARIO_S = 6 * 3600.0
 MIN_DIAS_VALIDOS_MES = 0.8
 # Días mínimos con dato para promediar el agua en raíces de un mes parcial.
 MIN_DIAS_AGUA = 10
+MESES_RECIENTES = 12
 MESES_CAMPANA: tuple[tuple[int, int], ...] = tuple((0, m) for m in range(7, 13)) + tuple((1, m) for m in range(1, 7))
 
 Mensual = dict[tuple[int, int], dict[str, float | None]]
@@ -190,6 +191,36 @@ def campanas_desde_mensual(meses: Mensual, hoy: date) -> tuple[list[dict[str, An
     return filas, {"lluvia_mm": lluvia_normal, "agua_raices_pct": agua_normal, "campanas_completas": len(completas)}
 
 
+def ultimos_meses(meses: Mensual, hoy: date) -> list[dict[str, Any]]:
+    """Lluvia y agua en raíces de los últimos 12 meses, con lo normal de cada mes en años anteriores."""
+
+    def _promedio(anio: int, mes: int, campo: str) -> float | None:
+        valores = [
+            float(d[campo]) for (a, m), d in meses.items()
+            if m == mes and a < anio and d.get(campo) is not None and (campo != "lluvia_mm" or d.get("lluvia_completa"))
+        ]
+        return sum(valores) / len(valores) if valores else None
+
+    filas: list[dict[str, Any]] = []
+    ultimo = hoy.year * 12 + hoy.month - 1
+    for indice in range(ultimo - MESES_RECIENTES + 1, ultimo + 1):
+        anio, mes = indice // 12, indice % 12 + 1
+        dato = meses.get((anio, mes)) or {}
+        lluvia, agua = dato.get("lluvia_mm"), dato.get("agua_raices")
+        if lluvia is None and agua is None:
+            continue
+        lluvia_normal, agua_normal = _promedio(anio, mes, "lluvia_mm"), _promedio(anio, mes, "agua_raices")
+        filas.append({
+            "mes": f"{anio}-{mes:02d}",
+            "completo": bool(dato.get("lluvia_completa")) and indice < ultimo,
+            "lluvia_mm": round(lluvia) if lluvia is not None else None,
+            "lluvia_normal_mm": round(lluvia_normal) if lluvia_normal is not None else None,
+            "agua_raices_pct": round(100 * agua) if agua is not None else None,
+            "agua_raices_normal_pct": round(100 * agua_normal) if agua_normal is not None else None,
+        })
+    return filas
+
+
 def _comparar_parcial(
     meses: Mensual, anio: int, completas: Sequence[Mapping[str, Any]]
 ) -> tuple[int | None, str | None]:
@@ -285,5 +316,6 @@ async def obtener_historial(
         "departamento_referencia": dep,
         "normales": normales,
         "campanas": filas,
+        "ultimos_meses": ultimos_meses(meses, hoy),
         "advertencias": advertencias,
     }

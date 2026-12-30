@@ -4,14 +4,19 @@ Lo global está en el [`AGENTS.md`](../AGENTS.md) de la raíz.
 
 ## Stack
 
-React 19, TypeScript 7 (strict), Vite 8, react-leaflet 5 + Leaflet, lucide-react y oxlint. **CSS plano con variables** (`src/index.css`): sin Tailwind ni librerías de UI nuevas sin preguntar.
+React 19, TypeScript 7 (strict), Vite 8, react-leaflet 5 + Leaflet, lucide-react y oxlint. **Tailwind v4 + shadcn/ui** (`src/components/ui/`), con los tokens en `src/index.css`. También `motion` (animaciones), `vaul` (panel deslizable), `sonner` (toasts), `@tanstack/react-table` v9 (tablas) y `react-dropzone` (archivos). No sumes otras librerías de UI sin preguntar.
+
+Antes de tocar la interfaz, leé [`ui-design.mdc`](../.cursor/rules/ui-design.mdc) (paleta y jerarquía) y [`shadcn.mdc`](../.cursor/rules/shadcn.mdc) (componentes).
 
 ## Estructura
 
 ```
 src/App.tsx            shell: sesión, selección de región, campos, pestañas y estado compartido del mapa
-src/components/        presentacionales (MapView, RecommendationPanel, TelemetryCards, HistoricalPanel,
-                       SeguimientoCampana, RegistrarSiembraForm, AccionesCampana, AuthScreen, ...)
+src/components/        presentacionales: vista Mapa (MapView, BarraLotes, PanelLote, RecommendationPanel, ...)
+                       y piezas compartidas (Seccion, Aviso, EstadoVacio, Selector, Medidor, Desplegable)
+src/components/ui/     shadcn/ui: sin lógica de negocio
+src/gestion/           vista Gestión: ficha del lote, tablas, formularios e importador de planillas
+src/hooks/, src/lib/   useMediaQuery y cn()
 src/services/          único lugar con fetch: apiClient (simulate, telemetry, historial), authClient,
                        fieldsClient, geocodeClient, ultimoResultado
 src/types/api.ts       espejo exacto de backend/schemas.py
@@ -33,12 +38,11 @@ Variables (`.env.local`, no se commitea): `VITE_API_URL` (por defecto `http://lo
 
 ## Producto y navegación
 
-- **Una pantalla, una respuesta:** cada pestaña responde su pregunta en menos de 5 segundos. Primero la conclusión, el detalle detrás de "Ver detalle".
-  - **Planificación de campaña** (pestaña por defecto): configuración → recomendación → simulación de escenarios.
-  - **Info general:** estado del lote.
-  - **Información histórica:** campañas reales desde 2006/07.
-- **Antes de las pestañas**, la pantalla *Selección de región* (5 provincias pampeanas). Se guarda en `profiles.provincias`, o solo en memoria en modo demo.
-- **Layout:** el mapa ocupa ~60 % a la izquierda y el panel ~40 % a la derecha, con las pestañas como control segmentado arriba del panel (la activa en el blanco de las tarjetas; los rótulos pasan a dos líneas antes que cortarse). El botón de usuario va en el header, a la derecha. Por debajo de 860 px se apilan. El estado del mapa (lote, zoom) no se resetea al cambiar de pestaña.
+- **Una pantalla, una respuesta:** cada vista responde su pregunta en menos de 5 segundos. Primero la conclusión, el detalle detrás de "Ver detalle".
+  - **Mapa:** qué conviene sembrar. El panel lateral tiene solo el seguimiento de la campaña, la planificación, la recomendación y la simulación de escenarios, sin pestañas.
+  - **Gestión:** los datos del lote. *Info. general* (clima y suelo) e *Info. histórica* (campañas desde 2006/07) son pestañas de su ficha, junto con lo que carga el productor.
+- **Antes de entrar**, la pantalla *Selección de región* (5 provincias pampeanas). Se guarda en `profiles.provincias`, o solo en memoria en modo demo.
+- **Layout:** el header (`AppHeader`) es común a Mapa y Gestión. En Mapa, el buscador y los lotes flotan sobre el mapa (`BarraLotes`) y el panel del lote (`PanelLote`) va a la derecha y se puede colapsar. Por debajo de 1024 px el mapa ocupa todo y el panel se abre desde abajo. Las coordenadas van en el encabezado del panel, no sobre el mapa. El estado del mapa (lote, zoom) no se resetea al planificar.
 - Solo la campaña vigente está habilitada (regla en el AGENTS.md raíz).
 
 ## Diseño ("cuaderno de campo analógico-moderno")
@@ -49,8 +53,8 @@ Variables (`.env.local`, no se commitea): `VITE_API_URL` (por defecto `http://lo
   - `--color-action-green` solo para CTAs primarios (Planificar, Guardar campo, Nuevo campo, Iniciar sesión).
   - Los botones secundarios van en terracota, marrón o azul.
   - Para texto chico sobre crema, usá las variantes `-dark`.
-- **Tipografía:** Newsreader para títulos (`--font-heading`), Plus Jakarta Sans para la UI (`--font-sans`) y JetBrains Mono para números alineados. Mínimo 14 px en el cuerpo y 11 px en cualquier texto.
-- **Una sola `h2.section-title` por vista.** Sin preguntas en los títulos ni eyebrows que repitan el título. Botones con `border: none`.
+- **Tipografía:** Newsreader para títulos (`--font-heading`) e Inter para la UI (`--font-sans`). Los números van con `tabular-nums`, sin fuente monoespaciada. Mínimo 14 px en el cuerpo y 12 px en cualquier texto.
+- **Un solo `h2` por vista** (el nombre del lote); las secciones usan `Seccion`, sin tarjetas dentro de tarjetas. Sin preguntas en los títulos ni eyebrows que repitan el título.
 - **Anti-clutter:**
   - Como mucho 3–4 métricas por tarjeta y 2 paneles flotantes sobre el mapa.
   - Ranking con top 3 + "Ver todos".
@@ -80,7 +84,7 @@ Español formal, sin voseo ("Seleccione", no "Tocá"). Frases de 20 palabras o m
 | `EVPTRNS` | Demanda de agua del ambiente |
 | `soc`, `clay/sand/silt`, `phh2o` | Materia orgánica · Tipo de suelo ("Franco limoso") · Acidez del suelo (pH) |
 | `S_hidroclimatico` / `S_suelo` / `score_final` | Aptitud frente al agua y el clima / Aporte al suelo y la rotación / Puntaje general |
-| `objetivo_productor` | Prioridad de manejo (Seguridad frente a sequía · Equilibrio · Conservación del suelo) |
+| `analisis_objetivos` | "Según qué priorice": Seguridad frente a sequía · Equilibrio · Conservación del suelo. No se elige: se muestran los tres y el recomendado es el de equilibrio (`objetivo_productor` está obsoleto y no se manda) |
 | `cultivo_anterior` / `campana` | Cultivo antecesor en el lote / Campaña fina (invierno) · gruesa (verano) |
 | `simulacion_what_if` | Simulación de escenarios |
 | `prob_anio_malo` | Frecuencia: "3 de cada 10 campañas" |
@@ -92,6 +96,8 @@ Español formal, sin voseo ("Seleccione", no "Tocá"). Frases de 20 palabras o m
 
 - **Los componentes nunca llaman a `fetch`:** todo pasa por `src/services/*`. Los campos del backend no se renombran en los tipos; se traducen solo en la capa de presentación.
 - Si cambia `backend/schemas.py`, actualizá `src/types/api.ts` en el mismo PR (o en un issue enlazado).
+- **CSS anterior:** `src/App.css` está en la capa `legado` y solo cubre ingreso, selección de región y ajustes. No le agregues reglas: al migrar una pantalla, borrá las suyas.
+- **Leaflet y el tamaño:** `AjusteDeTamano` avisa a Leaflet cuando el panel cambia el ancho del mapa. `interactive` se lee solo al crear la capa.
 - **Leaflet `pathOptions`** exige colores literales: van en `mapColors.ts`, nunca inline.
 - **Modo demo:** no llama a `PATCH /auth/me/provinces` y guarda la selección en memoria.
 - **Polling de `reintento_en_curso`:** se consulta `GET /fields/{id}` cada 30 s solo mientras sea `true`.

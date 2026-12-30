@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Calendar, CloudRain, Droplets, Info, Pause, Play, Sprout } from 'lucide-react'
+import { Pause, Play } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 import {
   HISTORICAL_METRICS,
   TEXTO_NIVEL_LLUVIA,
@@ -14,9 +17,10 @@ import type { CampanaHistorial, HistorialResponse } from '../types/api'
 import { formatQq } from '../utils/formatters'
 import { diaMes } from '../utils/lenguajeProductor'
 import { AvisoEstadoDatos, type EstadoDatos } from './AvisoEstadoDatos'
+import { Seccion } from './Seccion'
+import { Selector } from './Selector'
 
 interface HistoricalPanelProps {
-  loteLabel: string
   historial: HistorialResponse | null
   cargando: boolean
   aviso: EstadoDatos | null
@@ -30,8 +34,8 @@ interface HistoricalPanelProps {
 }
 
 function claseDesvio(pct: number | null): string {
-  if (pct == null || Math.abs(pct) <= 5) return 'hist-desvio neutro'
-  return pct > 0 ? 'hist-desvio bueno' : 'hist-desvio malo'
+  if (pct == null || Math.abs(pct) <= 5) return 'text-muted-foreground'
+  return pct > 0 ? 'font-semibold text-risk-low' : 'font-semibold text-heat-soil-dark'
 }
 
 /** Barras por campaña con la línea de lo normal (SVG propio, sin librerías). */
@@ -63,18 +67,18 @@ function GraficoCampanas({
   const paso = (ancho - izq) / Math.max(campanas.length, 1)
   const y = (v: number) => (alto - abajo) * (1 - v / max)
   return (
-    <svg className="hist-grafico" viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label={titulo}>
-      <text className="seg-eje" x={0} y={y(max / 1.08) + 8}>{Math.round(max / 1.08)}</text>
-      <text className="seg-eje" x={0} y={alto - abajo}>0</text>
+    <svg className="w-full" viewBox={`0 0 ${ancho} ${alto}`} role="img" aria-label={titulo}>
+      <text className="fill-muted-foreground text-[10px]" x={0} y={y(max / 1.08) + 8}>{Math.round(max / 1.08)}</text>
+      <text className="fill-muted-foreground text-[10px]" x={0} y={alto - abajo}>0</text>
       {campanas.map((c, i) => {
         const v = valor(c)
         const x = izq + i * paso
         const sel = c.anio === seleccionada
         return (
-          <g key={c.anio} onClick={() => onSeleccionar(c.anio)} className="hist-barra-g">
+          <g key={c.anio} onClick={() => onSeleccionar(c.anio)} className="cursor-pointer">
             {v != null && (
               <rect
-                className={`hist-barra ${sel ? 'seleccionada' : ''} ${c.completa ? '' : 'parcial'}`}
+                className={cn(sel && 'stroke-foreground stroke-[1.5]', !c.completa && 'opacity-55')}
                 x={x + paso * 0.15}
                 y={y(v)}
                 width={paso * 0.7}
@@ -85,7 +89,7 @@ function GraficoCampanas({
               </rect>
             )}
             {(i % 3 === 0 || sel) && (
-              <text className={`seg-eje ${sel ? 'hist-eje-sel' : ''}`} x={x + paso / 2} y={alto - 3} textAnchor="middle">
+              <text className={cn('text-[10px]', sel ? 'fill-foreground font-bold' : 'fill-muted-foreground')} x={x + paso / 2} y={alto - 3} textAnchor="middle">
                 {String(c.anio).slice(2)}
               </text>
             )}
@@ -93,7 +97,7 @@ function GraficoCampanas({
         )
       })}
       {normal != null && (
-        <line className="seg-habitual" x1={izq} x2={ancho} y1={y(normal)} y2={y(normal)}>
+        <line className="stroke-muted-foreground [stroke-dasharray:3_3]" x1={izq} x2={ancho} y1={y(normal)} y2={y(normal)}>
           <title>{`Normal: ${normal} ${unidad}`}</title>
         </line>
       )}
@@ -112,7 +116,7 @@ const COLOR_NIVEL: Record<string, string> = {
 function RindeZona({ c }: { c: CampanaHistorial }) {
   if (c.rinde_zona.length === 0) {
     return (
-      <p className="hist-nota">
+      <p className="text-sm text-muted-foreground">
         {c.completa
           ? 'Todavía no hay rindes publicados por el Ministerio de Agricultura para esta campaña en la zona.'
           : 'La campaña está en curso: el rinde de la zona se publica después de la cosecha.'}
@@ -120,15 +124,15 @@ function RindeZona({ c }: { c: CampanaHistorial }) {
     )
   }
   return (
-    <table className="hist-tabla">
-      <thead>
+    <table className="w-full text-left text-sm tabular-nums [&_td]:py-2 [&_td]:pr-3 [&_th]:py-2 [&_th]:pr-3">
+      <thead className="border-b text-xs text-muted-foreground">
         <tr>
           <th scope="col">Cultivo</th>
           <th scope="col">Rinde de la zona</th>
           <th scope="col">Contra lo normal</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody className="divide-y">
         {c.rinde_zona.map((r) => (
           <tr key={r.cultivo}>
             <td>{nombreCultivoMagyp(r.cultivo)}</td>
@@ -142,9 +146,9 @@ function RindeZona({ c }: { c: CampanaHistorial }) {
 }
 
 function CosechasLote({ c, nombreCultivo }: { c: CampanaHistorial; nombreCultivo: (id: string) => string }) {
-  if (c.cosechas_lote.length === 0) return <p className="hist-nota">Sin campañas guardadas en este lote.</p>
+  if (c.cosechas_lote.length === 0) return <p className="text-sm text-muted-foreground">Sin campañas guardadas en este lote.</p>
   return (
-    <ul className="hist-cosechas">
+    <ul className="text-sm">
       {c.cosechas_lote.map((x) => (
         <li key={x.id}>
           <strong>{nombreCultivo(x.cultivo)}</strong> · sembrado el {diaMes(x.fecha_siembra)}
@@ -158,7 +162,6 @@ function CosechasLote({ c, nombreCultivo }: { c: CampanaHistorial; nombreCultivo
 }
 
 export function HistoricalPanel({
-  loteLabel,
   historial,
   cargando,
   aviso,
@@ -176,7 +179,7 @@ export function HistoricalPanel({
   const meta = HISTORICAL_METRICS.find((m) => m.id === selectedMetric) ?? HISTORICAL_METRICS[0]
   const normales = historial?.normales
 
-  // Reproducción automática campaña por campaña, sincronizada con el mapa
+  // Reproducción automática campaña por campaña
   useEffect(() => {
     if (!isPlaying || anios.length === 0) return
     const timer = window.setInterval(() => {
@@ -193,198 +196,182 @@ export function HistoricalPanel({
 
   const nivel = actual ? nivelLluvia(actual.lluvia_vs_normal_pct) : null
 
+  const zona = historial?.departamento_referencia
+  const agua = actual?.agua_raices_promedio_pct
+
   return (
     <>
-      <section className="panel-section historical-controls-section">
-        <div className="section-header-row">
-          <div>
-            <h2 className="section-title">Info. Histórica</h2>
-            <p className="telemetry-lote-subtitle">{loteLabel}</p>
-          </div>
+      {aviso && <AvisoEstadoDatos estado={aviso} onReintentar={onReintentar} />}
+      {cargando && !historial && (
+        <div aria-busy="true" aria-label="Consultando 20 campañas de datos satelitales" className="flex flex-col gap-4">
+          <Skeleton className="h-36 w-full" />
+          <Skeleton className="h-64 w-full" />
         </div>
+      )}
 
-        {aviso && <AvisoEstadoDatos estado={aviso} onReintentar={onReintentar} />}
-        {cargando && !historial && <p className="seg-cargando">Consultando 20 campañas de datos satelitales…</p>}
-
-        {campanas.length > 0 && (
-          <>
-            <div className="year-timeline-box">
-              <div className="year-timeline-header">
-                <div className="year-timeline-label">
-                  <Calendar size={14} />
-                  <span>
-                    Campaña (julio a junio): <strong>{actual?.etiqueta}</strong>
-                    {actual && !actual.completa && ' (en curso)'}
-                  </span>
-                </div>
-                <button type="button" className="play-timeline-btn" onClick={() => setIsPlaying((p) => !p)}>
-                  {isPlaying ? <Pause size={14} /> : <Play size={14} />}
-                  <span>{isPlaying ? 'Pausar' : 'Reproducir serie'}</span>
-                </button>
-              </div>
+      {actual && (
+        <>
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-5">
+          <Seccion
+            titulo={`Campaña ${actual.etiqueta}`}
+            descripcion={actual.completa ? 'De julio a junio' : 'De julio a junio, en curso'}
+            accion={
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsPlaying((v) => !v)}>
+                {isPlaying ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+                {isPlaying ? 'Pausar' : 'Reproducir'}
+              </Button>
+            }
+          >
+            <div>
               <input
                 type="range"
-                className="ag-range year-range"
-                aria-label={`Seleccionar campaña entre ${campanas[0].etiqueta} y ${campanas[campanas.length - 1].etiqueta}`}
+                className="h-6 w-full cursor-pointer accent-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11"
+                aria-label="Campaña"
+                aria-valuetext={actual.etiqueta}
                 min={anios[0]}
                 max={anios[anios.length - 1]}
                 step={1}
-                value={actual?.anio ?? anios[anios.length - 1]}
+                value={actual.anio}
                 onChange={(e) => seleccionar(Number(e.target.value))}
               />
+              <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
+                <span>{campanas[0].etiqueta}</span>
+                <span>{campanas[campanas.length - 1].etiqueta}</span>
+              </div>
             </div>
 
-            <div className="control-group">
-              <label className="control-label" htmlFor="historical-metric-select">
-                <span>Dato histórico a visualizar</span>
-              </label>
-              <select
-                id="historical-metric-select"
-                className="ag-select"
-                value={selectedMetric}
-                onChange={(e) => onChangeMetric(e.target.value as HistoricalMetricId)}
-              >
-                {HISTORICAL_METRICS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-              <p className="what-if-helper-text">{meta.helperText}</p>
-            </div>
-          </>
-        )}
-      </section>
-
-      {actual && (
-        <section className="panel-section historical-series-section">
-          <div className="selected-year-summary-card">
-            <h3 className="selected-year-crop-title">
-              {nivel ? TEXTO_NIVEL_LLUVIA[nivel] : 'Campaña en curso'}
-            </h3>
-
-            <div className="selected-year-kpis">
-              <div className="year-kpi-item water">
-                <CloudRain size={15} />
-                <div>
-                  <span className="year-kpi-label">Lluvia</span>
-                  <strong className="year-kpi-val water">
+            <p className="text-base font-semibold">{nivel ? TEXTO_NIVEL_LLUVIA[nivel] : 'Campaña en curso'}</p>
+            <dl className="grid gap-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-muted-foreground">Lluvia</dt>
+                <dd>
+                  <span className="text-xl font-semibold tabular-nums">
                     {actual.lluvia_mm != null ? `${actual.lluvia_mm} mm` : '—'}
-                    {actual.lluvia_vs_normal_pct != null && (
-                      <span className={claseDesvio(actual.lluvia_vs_normal_pct)}>
-                        {' '}
-                        {textoDesvio(actual.lluvia_vs_normal_pct)}
-                      </span>
-                    )}
-                  </strong>
-                  <span className="hist-kpi-sub">
+                  </span>{' '}
+                  {actual.lluvia_vs_normal_pct != null && (
+                    <span className={claseDesvio(actual.lluvia_vs_normal_pct)}>{textoDesvio(actual.lluvia_vs_normal_pct)}</span>
+                  )}
+                  <span className="block text-xs text-muted-foreground">
                     {actual.completa
                       ? `Lo normal es ${normales?.lluvia_mm ?? '—'} mm`
                       : actual.lluvia_comparada_hasta
                         ? `Hasta ahora. De julio a ${nombreMesCorto(actual.lluvia_comparada_hasta)}, contra lo normal de esos meses.`
                         : 'Hasta ahora (todavía sin un mes completo para comparar).'}
                   </span>
-                </div>
+                </dd>
               </div>
-
-              <div className="year-kpi-item soil">
-                <Droplets size={15} />
-                <div>
-                  <span className="year-kpi-label">Agua en las raíces</span>
-                  <strong className="year-kpi-val water">
-                    {actual.agua_raices_promedio_pct != null ? `${actual.agua_raices_promedio_pct}% promedio` : '—'}
-                  </strong>
+              <div>
+                <dt className="text-muted-foreground">Agua en las raíces, promedio</dt>
+                <dd>
+                  <span className="text-xl font-semibold tabular-nums">{agua != null ? `${agua}%` : '—'}</span>
                   {actual.mes_mas_seco && (
-                    <span className="hist-kpi-sub">
-                      Mes más seco: {nombreMes(actual.mes_mas_seco)}, {actual.agua_raices_mes_mas_seco_pct}% (lo normal
-                      ese mes es {actual.agua_raices_mes_mas_seco_normal_pct}%)
+                    <span className="block text-xs text-muted-foreground">
+                      Mes más seco: {nombreMes(actual.mes_mas_seco)}, {actual.agua_raices_mes_mas_seco_pct}% (lo normal ese
+                      mes es {actual.agua_raices_mes_mas_seco_normal_pct}%)
                     </span>
                   )}
-                </div>
+                </dd>
               </div>
-
-              <div className="year-kpi-item soil">
-                <Sprout size={15} />
-                <div>
-                  <span className="year-kpi-label">Este lote</span>
+              <div className="sm:col-span-2">
+                <dt className="text-muted-foreground">Este lote</dt>
+                <dd>
                   <CosechasLote c={actual} nombreCultivo={nombreCultivo} />
-                </div>
+                </dd>
               </div>
-            </div>
+            </dl>
+          </Seccion>
 
-            <span className="detail-section-subtitle">
-              Cómo le fue a la zona
-              {historial?.departamento_referencia
-                ? ` (${historial.departamento_referencia.nombre}, ${historial.departamento_referencia.provincia})`
-                : ''}
-            </span>
+          <Seccion titulo="Cómo le fue a la zona" descripcion={zona ? `${zona.nombre}, ${zona.provincia}` : undefined}>
             <RindeZona c={actual} />
+          </Seccion>
+
+          </div>
+          <Seccion titulo="Comparar campañas">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="dato-historico" className="text-sm font-medium">
+                Dato a comparar
+              </label>
+              <Selector
+                id="dato-historico"
+                valor={selectedMetric}
+                onCambiar={(v) => onChangeMetric(v as HistoricalMetricId)}
+                grupos={[{ opciones: HISTORICAL_METRICS.map((m) => ({ valor: m.id, etiqueta: m.label })) }]}
+              />
+              <p className="text-xs text-muted-foreground">{meta.helperText}</p>
+            </div>
+            {selectedMetric === 'lluvias' && (
+              <GraficoCampanas
+                campanas={campanas}
+                valor={(c) => c.lluvia_mm}
+                normal={normales?.lluvia_mm ?? null}
+                unidad="mm"
+                colorDe={(c) => COLOR_NIVEL[nivelLluvia(c.lluvia_vs_normal_pct) ?? 'normal']}
+                seleccionada={actual.anio}
+                onSeleccionar={seleccionar}
+                titulo="Lluvia por campaña contra lo normal"
+              />
+            )}
+            {selectedMetric === 'suelo' && (
+              <GraficoCampanas
+                campanas={campanas}
+                valor={(c) => c.agua_raices_promedio_pct}
+                normal={normales?.agua_raices_pct ?? null}
+                unidad="% de agua en raíces (promedio; el color marca el bache del mes más seco)"
+                colorDe={(c) => {
+                  const d = (c.agua_raices_mes_mas_seco_pct ?? 0) - (c.agua_raices_mes_mas_seco_normal_pct ?? 0)
+                  return d <= -8 ? 'var(--color-heat-soil)' : d <= -3 ? 'var(--color-gold-yellow)' : 'var(--color-water-rain)'
+                }}
+                seleccionada={actual.anio}
+                onSeleccionar={seleccionar}
+                titulo="Agua en las raíces por campaña; en naranja, las campañas con un mes muy seco"
+              />
+            )}
+            {selectedMetric === 'cultivos' && (
+              <ul className="-mx-2 max-h-96 overflow-y-auto">
+                {[...campanas].reverse().map((c) => {
+                  const rindes = c.rinde_zona
+                    .filter((r) => r.vs_normal_pct != null)
+                    .slice(0, 3)
+                    .map((r) => `${nombreCultivoMagyp(r.cultivo)} ${textoDesvio(r.vs_normal_pct)}`)
+                    .join(' · ')
+                  const elegida = c.anio === actual.anio
+                  return (
+                    <li key={c.anio}>
+                      <button
+                        type="button"
+                        aria-pressed={elegida}
+                        className={cn(
+                          'flex w-full cursor-pointer gap-3 rounded-sm px-2 py-2 text-left text-sm outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset',
+                          elegida && 'bg-primary-soft hover:bg-primary-soft'
+                        )}
+                        onClick={() => seleccionar(c.anio)}
+                      >
+                        <span className="w-16 shrink-0 font-semibold tabular-nums">{c.etiqueta}</span>
+                        <span className="min-w-0">
+                          <span className="block font-medium">
+                            {c.cosechas_lote.length > 0
+                              ? c.cosechas_lote.map((x) => nombreCultivo(x.cultivo)).join(' → ')
+                              : 'Sin registro en el lote'}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {rindes ? `Zona: ${rindes}` : 'Sin rindes de la zona'}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </Seccion>
           </div>
 
-          {selectedMetric === 'lluvias' && (
-            <GraficoCampanas
-              campanas={campanas}
-              valor={(c) => c.lluvia_mm}
-              normal={normales?.lluvia_mm ?? null}
-              unidad="mm"
-              colorDe={(c) => COLOR_NIVEL[nivelLluvia(c.lluvia_vs_normal_pct) ?? 'normal']}
-              seleccionada={actual.anio}
-              onSeleccionar={seleccionar}
-              titulo="Lluvia por campaña contra lo normal"
-            />
-          )}
-          {selectedMetric === 'suelo' && (
-            <GraficoCampanas
-              campanas={campanas}
-              valor={(c) => c.agua_raices_promedio_pct}
-              normal={normales?.agua_raices_pct ?? null}
-              unidad="% de agua en raíces (promedio; el color marca el bache del mes más seco)"
-              colorDe={(c) => {
-                const d = (c.agua_raices_mes_mas_seco_pct ?? 0) - (c.agua_raices_mes_mas_seco_normal_pct ?? 0)
-                return d <= -8 ? 'var(--color-heat-soil)' : d <= -3 ? 'var(--color-gold-yellow)' : 'var(--color-water-rain)'
-              }}
-              seleccionada={actual.anio}
-              onSeleccionar={seleccionar}
-              titulo="Agua en las raíces por campaña; en naranja, las campañas con un mes muy seco"
-            />
-          )}
-          {selectedMetric === 'cultivos' && (
-            <div className="historical-timeline-list">
-              {[...campanas].reverse().map((c) => {
-                const zona = c.rinde_zona
-                  .filter((r) => r.vs_normal_pct != null)
-                  .slice(0, 3)
-                  .map((r) => `${nombreCultivoMagyp(r.cultivo)} ${textoDesvio(r.vs_normal_pct)}`)
-                  .join(' · ')
-                return (
-                  <button
-                    key={c.anio}
-                    type="button"
-                    className={`historical-row-btn ${c.anio === actual.anio ? 'selected' : ''}`}
-                    onClick={() => seleccionar(c.anio)}
-                  >
-                    <div className="hist-row-left">
-                      <span className="hist-year-tag">{c.etiqueta}</span>
-                      <div className="hist-crop-stack">
-                        <strong className="hist-crop-main">
-                          {c.cosechas_lote.length > 0
-                            ? c.cosechas_lote.map((x) => nombreCultivo(x.cultivo)).join(' → ')
-                            : 'Sin registro en el lote'}
-                        </strong>
-                        <span className="hist-crop-winter">{zona ? `Zona: ${zona}` : 'Sin rindes de la zona'}</span>
-                      </div>
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-
-          <p className="rr-pie">
-            <Info size={12} aria-hidden="true" /> {historial?.advertencias.join(' ')} Rinde de la zona: Ministerio de
-            Agricultura (MAGyP), promedio del departamento.
+          <p className="text-xs text-muted-foreground">
+            {historial?.advertencias.join(' ')} Rinde de la zona: Ministerio de Agricultura (MAGyP), promedio del
+            departamento.
           </p>
-        </section>
+        </>
       )}
     </>
   )

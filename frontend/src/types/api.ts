@@ -55,7 +55,11 @@ export interface SimulateRequest {
   coordenadas: Coordenadas
   campana: Campana
   cultivo_anterior: CultivoAnterior
-  objetivo_productor: ObjetivoProductor
+  /**
+   * Obsoleto y sin efecto: la respuesta trae los tres enfoques en `analisis_objetivos`. El backend lo
+   * sigue aceptando; el front ya no lo manda.
+   */
+  objetivo_productor?: ObjetivoProductor | null
   simulacion_what_if?: SimulacionWhatIf
   /**
    * Campo guardado del usuario (BACK-24; requiere token): suelo y topografía del servicio único de
@@ -133,6 +137,7 @@ export interface FieldCampaign {
   fecha_fin: string | null
   rinde_kg_ha: number | null
   resultado_notas: string | null
+  cultivar?: string | null
   created_at: string
 }
 
@@ -142,6 +147,7 @@ export interface CampaignCreateRequest {
   cultivo: string
   fecha_inicio: string
   fecha_fin?: string | null
+  cultivar?: string | null
 }
 
 /** Cierre o edición de una campaña (BACK-30: PATCH). fecha_fin = cosecha; rinde_kg_ha = rinde cosechado. */
@@ -149,6 +155,351 @@ export interface CampaignUpdateRequest {
   fecha_fin?: string | null
   rinde_kg_ha?: number | null
   resultado_notas?: string | null
+  cultivar?: string | null
+}
+
+// ============================================================================
+// LABORES Y BALANCE DE NUTRIENTES DEL LOTE (BACK-34, módulo de gestión)
+// ============================================================================
+
+export type LaborTipo =
+  | 'siembra'
+  | 'fertilizacion'
+  | 'pulverizacion'
+  | 'labranza'
+  | 'riego'
+  | 'cosecha'
+  | 'otra'
+
+export type LaborUnidad = 'kg_ha' | 'l_ha' | 't_ha' | 'mm' | 'otra'
+
+/** Alta de una labor (POST /api/v1/fields/{id}/labores). Nutrientes en kg/ha de elemento puro. */
+export interface LaborCreateRequest {
+  fecha: string
+  tipo: LaborTipo
+  campaign_id?: string | null
+  producto?: string | null
+  dosis?: number | null
+  unidad?: LaborUnidad | null
+  n_kg_ha?: number | null
+  p_kg_ha?: number | null
+  k_kg_ha?: number | null
+  s_kg_ha?: number | null
+  notas?: string | null
+  extra?: Record<string, unknown>
+}
+
+/** Edición parcial de una labor (PATCH). */
+export type LaborUpdateRequest = Partial<LaborCreateRequest>
+
+export interface Labor {
+  id: string
+  field_id: string
+  user_id: string
+  campaign_id: string | null
+  fecha: string
+  tipo: LaborTipo
+  producto: string | null
+  dosis: number | null
+  unidad: LaborUnidad | null
+  n_kg_ha: number | null
+  p_kg_ha: number | null
+  k_kg_ha: number | null
+  s_kg_ha: number | null
+  /** 'catalogo' = calculados con el producto y la dosis; 'usuario' = cargados a mano. */
+  nutrientes_origen: 'usuario' | 'catalogo' | null
+  notas: string | null
+  extra: Record<string, unknown>
+  importacion_id: string | null
+  created_at: string
+  /** Solo al crear o editar: por qué no se pudieron calcular los nutrientes. */
+  aviso: string | null
+}
+
+export interface BalanceCampana {
+  campaign_id: string
+  cultivo: string
+  campana: Campana | null
+  fecha_inicio: string
+  fecha_fin: string | null
+  rinde_kg_ha: number | null
+  n_exportado: number
+  n_aplicado: number
+  n_fijado: number
+  n_balance: number
+  p_exportado: number
+  p_aplicado: number
+  p_balance: number
+  fertilizacion_cargada: boolean
+}
+
+export interface BalanceAcumulado {
+  n_balance: number
+  p_balance: number
+  n_exportado: number
+  p_exportado: number
+  n_aplicado: number
+  p_aplicado: number
+  n_fijado: number
+}
+
+/** GET /api/v1/fields/{id}/balance-nutrientes: aplicado + fijado − exportado, en kg/ha. */
+export interface BalanceNutrientesResponse {
+  field_id: string
+  desde: string
+  hasta: string
+  campanas: BalanceCampana[]
+  acumulado: BalanceAcumulado
+  fertilizacion_cargada: boolean
+  campanas_excluidas: { campaign_id: string; cultivo: string; motivo: string }[]
+  explicacion: string
+  advertencias: string[]
+  fuentes: string[]
+}
+
+// ============================================================================
+// REGISTROS DEL LOTE Y FICHA (BACK-37, módulo de gestión)
+// ============================================================================
+
+/** Columnas comunes de los registros del lote. Los campos desconocidos van a `extra`. */
+interface RegistroLoteBase {
+  fecha: string
+  campaign_id?: string | null
+  notas?: string | null
+  extra?: Record<string, unknown>
+}
+
+interface RegistroLoteGuardado {
+  id: string
+  field_id: string
+  user_id: string
+  importacion_id: string | null
+  created_at: string
+}
+
+export type PMetodo = 'bray_1' | 'olsen' | 'mehlich_3' | 'otro'
+export type TipoHumedad = 'volumetrica' | 'gravimetrica'
+export type CategoriaGasto =
+  | 'semilla'
+  | 'fertilizante'
+  | 'agroquimicos'
+  | 'labores'
+  | 'cosecha'
+  | 'flete'
+  | 'comercializacion'
+  | 'arrendamiento'
+  | 'seguro'
+  | 'estructura'
+  | 'otros'
+export type Moneda = 'ARS' | 'USD'
+
+/** /api/v1/fields/{id}/analisis-suelo */
+export interface AnalisisSueloCreateRequest extends RegistroLoteBase {
+  profundidad_desde_cm?: number | null
+  profundidad_hasta_cm?: number | null
+  laboratorio?: string | null
+  p_ppm?: number | null
+  p_metodo?: PMetodo | null
+  n_nitratos_ppm?: number | null
+  materia_organica_pct?: number | null
+  carbono_organico_pct?: number | null
+  ph?: number | null
+  k_ppm?: number | null
+  s_sulfatos_ppm?: number | null
+  zn_ppm?: number | null
+  cic_cmol_kg?: number | null
+  conductividad_ds_m?: number | null
+}
+
+/** /api/v1/fields/{id}/humedad */
+export interface MedicionHumedadCreateRequest extends RegistroLoteBase {
+  profundidad_desde_cm?: number | null
+  profundidad_hasta_cm?: number | null
+  humedad_pct?: number | null
+  tipo_humedad?: TipoHumedad | null
+  agua_util_mm?: number | null
+  metodo?: string | null
+}
+
+/** /api/v1/fields/{id}/lluvias. Cargar otra lluvia con la misma fecha y fuente la actualiza. */
+export interface LluviaCreateRequest extends RegistroLoteBase {
+  mm: number
+  fuente?: string
+}
+
+/** /api/v1/fields/{id}/gastos. Pesos y dólares no se convierten. */
+export interface GastoCreateRequest extends RegistroLoteBase {
+  categoria: CategoriaGasto
+  descripcion?: string | null
+  monto: number
+  moneda: Moneda
+  /** true: el monto es por hectárea; false (por defecto): es el total del lote. */
+  por_hectarea?: boolean
+  proveedor?: string | null
+}
+
+/** /api/v1/fields/{id}/registros: registro libre para cualquier otro dato. */
+export interface RegistroLibreCreateRequest extends RegistroLoteBase {
+  tipo: string
+  titulo?: string | null
+  datos?: Record<string, unknown>
+}
+
+export type AnalisisSuelo = Required<AnalisisSueloCreateRequest> & RegistroLoteGuardado
+export type MedicionHumedad = Required<MedicionHumedadCreateRequest> & RegistroLoteGuardado
+export type Lluvia = Required<LluviaCreateRequest> & RegistroLoteGuardado
+export type Gasto = Required<GastoCreateRequest> & RegistroLoteGuardado
+export type RegistroLibre = Required<RegistroLibreCreateRequest> & RegistroLoteGuardado
+
+export interface ResumenLluvias {
+  /** null = no hay registros en ese período (no es lo mismo que 0 mm). */
+  mm_ultimos_30_dias: number | null
+  mm_campana_en_curso: number | null
+  por_mes: { mes: string; mm: number }[]
+  fecha_ultimo_registro: string | null
+  ultimas: Lluvia[]
+}
+
+export interface TotalGasto {
+  campaign_id: string | null
+  moneda: Moneda
+  categoria: CategoriaGasto
+  /** null = falta la superficie del lote para pasar entre total y por hectárea. */
+  total_lote: number | null
+  por_ha: number | null
+  cantidad: number
+}
+
+/** Un dato que conviene tener cargado en el lote, y si ya está. */
+export interface ItemCarga {
+  codigo: 'superficie' | 'analisis_suelo' | 'campanas' | 'rindes' | 'labores' | 'lluvias' | 'gastos'
+  titulo: string
+  /** Por qué conviene cargarlo; null si ya está. */
+  detalle: string | null
+  completo: boolean
+}
+
+/** GET /api/v1/fields/{id}/ficha: todo lo cargado del lote en una sola respuesta. */
+export interface FichaLoteResponse {
+  lote: UserField
+  campanas: FieldCampaign[]
+  campana_en_curso: FieldCampaign | null
+  labores: Labor[]
+  balance_nutrientes: BalanceNutrientesResponse
+  suelo: { ultimo_analisis: AnalisisSuelo | null; analisis: AnalisisSuelo[] }
+  humedad: MedicionHumedad[]
+  lluvias: ResumenLluvias
+  gastos: { totales: TotalGasto[]; ultimos: Gasto[] }
+  registros: { por_tipo: Record<string, number>; ultimos: RegistroLibre[] }
+  cantidades: Record<string, number>
+  /** Las frases de los ítems pendientes de `carga`. */
+  datos_faltantes: string[]
+  /** Falta si el backend es anterior a este campo. */
+  carga?: ItemCarga[]
+  advertencias: string[]
+}
+
+// ============================================================================
+// IMPORTADOR DE PLANILLAS (módulo de gestión)
+// ============================================================================
+
+export type TipoImportacion =
+  | 'analisis_suelo'
+  | 'mediciones_humedad'
+  | 'lluvias'
+  | 'gastos'
+  | 'labores'
+  | 'registros'
+export type EstadoImportacion = 'vista_previa' | 'confirmada' | 'deshecha'
+/** estructurada: detección por nombres de columna. libre: un modelo de lenguaje propone tipo y columnas. */
+export type ModoImportacion = 'estructurada' | 'libre'
+export type ConfianzaInterpretacion = 'alta' | 'media' | 'baja'
+export type FormatoHoja = 'largo' | 'lluvia_diaria' | 'lluvia_mensual'
+
+export interface ColumnaImportacion {
+  indice: number
+  encabezado: string
+  /** Campo destino; null = la columna se guarda igual, en los datos adicionales. */
+  campo: string | null
+  /** 1 = coincidencia exacta; menos = parecida, conviene revisarla. */
+  confianza: number | null
+  ejemplos: string[]
+}
+
+export interface CampoImportacion {
+  campo: string
+  etiqueta: string
+  requerido: boolean
+  clase: string
+  opciones: string[] | null
+  ayuda: string | null
+}
+
+export interface HojaImportacion {
+  nombre: string
+  incluir: boolean
+  tipo: TipoImportacion
+  tipo_detectado: TipoImportacion
+  formato: FormatoHoja
+  fila_encabezado: number | null
+  columnas: ColumnaImportacion[]
+  campos_disponibles: CampoImportacion[]
+  valores_fijos: Record<string, unknown>
+  faltantes: CampoImportacion[]
+  total_filas: number
+  filas_validas: number
+  muestra: { fila: number; lote: string | null; datos: Record<string, unknown> }[]
+  errores: { fila: number; mensaje: string }[]
+  errores_total: number
+  avisos: string[]
+  /** Solo en modo libre: lo que entendió el sistema de la hoja. */
+  titulo?: string | null
+  descripcion?: string | null
+  confianza?: ConfianzaInterpretacion | null
+}
+
+/** Vista previa, revisión o resultado de confirmar una importación. */
+export interface ImportacionResponse {
+  id: string
+  archivo_nombre: string
+  estado: EstadoImportacion
+  modo: ModoImportacion
+  field_id: string | null
+  created_at: string
+  filas_ok: number
+  filas_error: number
+  hojas: HojaImportacion[]
+  tipos_disponibles: { tipo: TipoImportacion; etiqueta: string }[]
+  insertados: Partial<Record<TipoImportacion, number>>
+  avisos: string[]
+}
+
+export interface ImportacionResumen {
+  id: string
+  archivo_nombre: string
+  estado: EstadoImportacion
+  field_id: string | null
+  tipos: TipoImportacion[]
+  filas_ok: number
+  filas_error: number
+  insertados: Partial<Record<TipoImportacion, number>>
+  created_at: string
+  confirmada_at: string | null
+  deshecha_at: string | null
+}
+
+export interface RevisionHoja {
+  nombre: string
+  incluir?: boolean
+  tipo?: TipoImportacion | null
+  /** Índice de columna (como texto) -> campo destino, o null para los datos adicionales. */
+  mapeo?: Record<string, string | null> | null
+  valores_fijos?: Record<string, unknown>
+}
+
+export interface RevisionImportacion {
+  field_id?: string | null
+  hojas?: RevisionHoja[]
 }
 
 // ============================================================================
@@ -268,9 +619,29 @@ export interface RecomendacionPrincipal {
   explicacion: string
 }
 
-export interface RankingCultivoItem extends CamposDistribucionPredictiva {
+/** Puntaje final del cultivo con los pesos (clima, suelo) de cada enfoque. */
+export interface PuntajePorObjetivo {
+  resiliencia_hidroclimatica: number
+  equilibrio: number
+  conservacion_suelo: number
+}
+
+/** Mejor cultivo sembrable de un enfoque. ML-28 va a sumar el enfoque `mayor_margen`. */
+export interface AnalisisObjetivo {
+  objetivo: ObjetivoProductor
   cultivo: CultivoId | string
   score_final: number
+  riesgo: RiesgoNivel
+  rinde_kg_ha?: RindeKgHa | null
+  /** Si coincide con el cultivo de `recomendacion_principal`. */
+  es_recomendado: boolean
+}
+
+export interface RankingCultivoItem extends CamposDistribucionPredictiva {
+  cultivo: CultivoId | string
+  /** Puntaje con igual peso para clima y suelo (enfoque de equilibrio). */
+  score_final: number
+  puntaje_por_objetivo?: PuntajePorObjetivo | null
   riesgo: RiesgoNivel
   sub_scores?: SubScores
   /** La ventana de siembra de este cultivo ya terminó (ML-7). */
@@ -287,6 +658,10 @@ export interface SimulateResponse {
   telemetria_nasa: TelemetriaNasa
   perfil_suelo: PerfilSuelo
   recomendacion_principal: RecomendacionPrincipal
+  /** Ganador de cada enfoque (resistir el clima, equilibrio, cuidar el suelo). Opcional: resultados guardados viejos no lo traen. */
+  analisis_objetivos?: AnalisisObjetivo[]
+  /** Qué se gana y qué se resigna con cada enfoque, en lenguaje de productor. */
+  resumen_objetivos?: string
   ranking_cultivos: RankingCultivoItem[]
   advertencias?: string[]
   /** ML-17: departamento MAGyP de referencia; null fuera de cobertura. */
@@ -421,6 +796,11 @@ export interface UserField {
   topo_localidad_fallback?: string | null
   topo_distancia_fuente_km?: number | null
   reintentar_srtm?: boolean
+  // BACK-28: departamento MAGyP de referencia para el rinde normal; null fuera de cobertura
+  departamento_codigo?: string | null
+  departamento_nombre?: string | null
+  departamento_provincia?: string | null
+  departamento_distancia_km?: number | null
   reintento_en_curso?: boolean
 }
 
@@ -478,10 +858,23 @@ export interface CampanaHistorial {
   cosechas_lote: CosechaLote[]
 }
 
+export interface MesSatelital {
+  /** "AAAA-MM". */
+  mes: string
+  /** false para el mes en curso o con días sin dato. */
+  completo: boolean
+  lluvia_mm: number | null
+  lluvia_normal_mm: number | null
+  agua_raices_pct: number | null
+  agua_raices_normal_pct: number | null
+}
+
 export interface HistorialResponse {
   ubicacion: Coordenadas
   departamento_referencia: DepartamentoReferencia | null
   normales: { lluvia_mm: number | null; agua_raices_pct: number | null; campanas_completas: number }
   campanas: CampanaHistorial[]
+  /** Últimos 12 meses, del más viejo al actual. Falta si el backend es anterior a este dato. */
+  ultimos_meses?: MesSatelital[]
   advertencias: string[]
 }

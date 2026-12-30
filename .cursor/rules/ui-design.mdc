@@ -1,0 +1,109 @@
+---
+description: Identidad visual, paleta, tipografía, accesibilidad y estados de la interfaz de Ereia
+globs: ["**/*.tsx", "**/*.jsx", "**/*.css"]
+alwaysApply: false
+---
+
+# Diseño de interfaz de Ereia
+
+Identidad editorial y terrosa, de cuaderno de campo. La interfaz se lee al sol y con poco tiempo: primero la conclusión, después el detalle.
+
+## Intocable
+
+- **Logo y marca:** no cambies `public/ereia-icon.png`, el componente `BrandBlock` ni los colores de "Ere" + "ia".
+- **Paleta:** no agregues, quites ni modifiques colores. Los valores viven en `frontend/src/index.css` (`--color-*`). Se puede cambiar **qué color de la paleta usa cada superficie**, no el color.
+- Si un diseño parece necesitar un color nuevo, elegí el más cercano de la paleta o preguntá.
+
+## Paleta oficial
+
+Esta tabla es de consulta. En componentes nunca se escribe un hex: se usa el token.
+
+| Grupo | Colores |
+| :--- | :--- |
+| Verde oliva (decisión) | `primary` #4B5B2D · `primary-dark` #35421E · `primary-darker` #252F14 · `primary-light` #687D40 · `primary-lighter` #8AA15B · `primary-soft` #E8EFE0 |
+| Verde de acción (CTA) | `action-green` #508227 · `action-green-hover` #3F681D |
+| Fondos y superficies | `bg` #A8BC82 · `header-bg` #FFF5E0 · `bg-elevated` #FFFBF2 · `bg-card` #FFFDF8 · `bg-muted` #F5E6C8 · `bg-subtle` #EFE0BE |
+| Taupe | `folder-pane` #EAD9C0 · `folder-tab-hover` #D6BE9E · `folder-tab-inactive` #C5A882 |
+| Texto | `text` #22181C · `text-secondary` #5A463F · `text-muted` #7D675E |
+| Bordes | `border` #DECBB1 · `border-strong` #C7B090 |
+| Terracota | `terracotta` #9E472A · `terracotta-dark` #7A331C · `terracotta-darker` #592311 |
+| Marrón tierra | `earth-brown` #8C5A3C · `earth-brown-dark` #633D26 · `earth-brown-soft` #F3E6DC |
+| Calor y suelo | `heat-soil` #F05D23 · `heat-soil-dark` #C44310 · `heat-soil-light` #FF824F · `heat-soil-soft` #FDE8DF |
+| Agua y lluvia | `water-rain` #4A7B9D · `water-rain-dark` #325873 · `water-rain-darker` #1F3D52 · `water-rain-light` #6FA0C2 · `water-rain-soft` #E2EFF7 |
+| Ocres | `gold-yellow` #D99B26 · `gold-yellow-dark` #AD7712 · `gold-yellow-soft` #FBF1D8 |
+| Riesgo (texto / fondo) | bajo #3F6A2B / #E5F1DF · medio #C98A1B / #FCF0D5 · alto #E05A22 / #FDE6DC · crítico #B8292F / #FADCE0 |
+| Regiones del mapa | `region-top` #D9733A · `region-top-hover` #F08A4B · `region-locked` #E4D6BA · `region-locked-hover` #D9C7A2 |
+
+Leaflet y SVG necesitan colores literales: salen de `frontend/src/theme/mapColors.ts`, nunca inline.
+
+## Tokens semánticos
+
+Los componentes usan estos nombres. Cada uno apunta a un color de la paleta, sin valores propios.
+
+| Token | Color de la paleta | Uso |
+| :--- | :--- | :--- |
+| `--background` | `header-bg` | Fondo crema de las vistas |
+| `--foreground` | `text` | Texto principal |
+| `--card` | `bg-card` | Superficies |
+| `--popover` | `bg-elevated` | Menús, diálogos y paneles flotantes |
+| `--primary` | `primary` | Verde oliva: títulos, estado activo, cultivo recomendado |
+| `--action` | `action-green` | Botón primario de la pantalla (hover: `action-green-hover`) |
+| `--secondary` | `terracotta` | Acento terracota: acciones secundarias y detalles |
+| `--accent` | `bg-muted` | Fondo de hover y selección, como lo usa shadcn/ui |
+| `--muted` | `bg-muted` | Fondos discretos |
+| `--muted-foreground` | `text-secondary` | Texto secundario |
+| `--border` | `border` | Bordes y separadores decorativos |
+| `--input` | `text-muted` | Borde de campos de formulario (3:1 como mínimo) |
+| `--ring` | `primary` | Foco visible |
+| `--destructive` | `risk-critical` | Borrar y errores |
+
+**Semántica fija:** azul = agua y lluvia; naranja = calor y suelo; verde = decisión. No los uses para otra cosa.
+
+## Contraste (WCAG AA)
+
+Mínimo 4,5:1 en texto normal; 3:1 en texto grande, íconos con significado y bordes de campos.
+
+- Texto secundario: `text-secondary`. Llega a 6,4:1 sobre el taupe `folder-pane`.
+- `text-muted` solo va sobre `bg-card`, `bg-elevated` o `header-bg`. Sobre `bg-muted` y `folder-pane` no llega a 4,5:1.
+- Sobre `folder-tab-inactive` y `bg` solo llega `text`.
+- Los tonos medios no sirven para texto chico: `heat-soil`, `water-rain`, `gold-yellow`, `gold-yellow-dark`, `risk-medium` y `risk-high`. Usalos en barras, íconos y bordes, con el texto en `text`.
+- Para texto naranja usá `heat-soil-dark` sobre `bg-card`, `bg-elevated` o `header-bg`; para texto azul, `water-rain-dark`.
+- El riesgo nunca se comunica solo con color: siempre lleva texto o ícono.
+
+## Tipografía
+
+- **Serif:** `Fraunces` solo en la marca; `Newsreader` solo en títulos principales (vista, lote, sección).
+- **Sans (`Inter`):** todo lo demás, incluidos métricas, tablas, botones, etiquetas y estados vacíos.
+- **Números:** `tabular-nums` en rindes (qq/ha), superficies (ha), montos, fechas en tabla y coordenadas.
+- Sin fuente monoespaciada en estados vacíos ni en etiquetas de negocio.
+- Mínimo 14 px en el cuerpo y 11 px en cualquier texto.
+
+## Textos
+
+- Español formal, sin voseo: "Seleccione un lote", no "Seleccioná".
+- Mayúscula solo en la primera letra y en nombres propios: "Registrar siembra", no "Registrar Siembra".
+- Lenguaje de productor, sin siglas técnicas: ver `frontend/AGENTS.md`.
+
+## Composición
+
+- **Una acción, un botón:** no repitas la misma acción en la misma pantalla. Un solo botón primario por vista.
+- **Sin cards dentro de cards.** Para agrupar adentro de una card usá espacio, un título o `Separator`.
+- Sombras suaves (`--shadow-sm`; `--shadow-md` solo en lo que flota). No sumes borde y sombra a la misma superficie.
+- Espaciado en múltiplos de 4 px.
+- Como mucho 3 o 4 métricas por bloque y 2 grupos de controles flotantes sobre el mapa.
+- Íconos solo de `lucide-react`, con el mismo trazo en toda la app.
+
+## Estados obligatorios
+
+Ninguna vista está terminada sin:
+
+1. **Carga:** `Skeleton` con la forma del contenido final.
+2. **Vacío:** ícono, una frase que explique qué falta y un botón que lo resuelva.
+3. **Error:** mensaje sin culpar al usuario y opción de reintentar. Nunca datos inventados.
+4. **Responsive:** usable a 360 px sin scroll horizontal de página, con objetivos táctiles de 44 px como mínimo.
+
+## Accesibilidad y movimiento
+
+- Foco visible, navegación completa por teclado y `aria-label` en botones de solo ícono.
+- Animaciones cortas (150 a 250 ms) para explicar un cambio, no para decorar.
+- Respetá `prefers-reduced-motion`; con `motion`, usá `<MotionConfig reducedMotion="user">`.

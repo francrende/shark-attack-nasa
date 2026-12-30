@@ -77,7 +77,6 @@ BODY = {
     "coordenadas": {"lat": -33.95, "lon": -60.57},
     "campana": "verano",
     "cultivo_anterior": "soja_primera",
-    "objetivo_productor": "equilibrio",
 }
 
 
@@ -147,6 +146,35 @@ def test_simulate_contrato_completo_con_ensemble(cliente):
         "maiz_temprano", "maiz_tardio", "soja_primera", "soja_segunda", "girasol", "sorgo"
     }
     assert "años análogos" in data["recomendacion_principal"]["explicacion"]
+
+
+def test_analisis_de_los_tres_objetivos(cliente):
+    data = cliente.post("/api/v1/simulate", json=BODY).json()
+    analisis = data["analisis_objetivos"]
+    assert [a["objetivo"] for a in analisis] == ["resiliencia_hidroclimatica", "equilibrio", "conservacion_suelo"]
+    equilibrio = analisis[1]
+    assert equilibrio["cultivo"] == data["recomendacion_principal"]["cultivo"]
+    assert equilibrio["es_recomendado"] is True
+    for a in analisis:
+        assert a["es_recomendado"] == (a["cultivo"] == equilibrio["cultivo"])
+    assert data["resumen_objetivos"]
+    for item in data["ranking_cultivos"]:
+        assert item["puntaje_por_objetivo"]["equilibrio"] == item["score_final"]
+
+
+@pytest.mark.parametrize("objetivo", ["resiliencia_hidroclimatica", "equilibrio", "conservacion_suelo"])
+def test_objetivo_productor_obsoleto_se_ignora(cliente, objetivo):
+    sin = cliente.post("/api/v1/simulate", json=BODY).json()
+    r = cliente.post("/api/v1/simulate", json={**BODY, "objetivo_productor": objetivo})
+    assert r.status_code == 200, r.text
+    con = r.json()
+    assert con["ranking_cultivos"] == sin["ranking_cultivos"]
+    assert con["analisis_objetivos"] == sin["analisis_objetivos"]
+
+
+def test_objetivo_productor_figura_obsoleto_en_openapi(cliente):
+    esquema = cliente.get("/openapi.json").json()["components"]["schemas"]["SimulateRequest"]
+    assert esquema["properties"]["objetivo_productor"].get("deprecated") is True
 
 
 def test_bloques_descriptivos_muestran_dato_real(cliente):

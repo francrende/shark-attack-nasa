@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
-import { CalendarCheck, Info } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 import type { PuntoSeguimiento, SeguimientoResponse } from '../types/api'
 import { formatQq, kgHaAQq } from '../utils/formatters'
 import {
@@ -11,9 +12,13 @@ import {
   textoEvolucion,
   textoPorQue,
   textoUltimoDato,
+  type Nivel,
 } from '../utils/lenguajeProductor'
 import { AvisoEstadoDatos, type EstadoDatos } from './AvisoEstadoDatos'
+import { BotonDetalle } from './BotonDetalle'
+import { Desplegable } from './Desplegable'
 import { RiesgoRindeResumen } from './RiesgoRindeResumen'
+import { Seccion } from './Seccion'
 
 interface SeguimientoCampanaProps {
   nombreCultivo: string
@@ -58,14 +63,14 @@ function GraficoSemanal({ s }: { s: SeguimientoResponse }) {
 
   return (
     <svg
-      className="seg-grafico"
+      className="w-full"
       viewBox={`0 0 ${ANCHO} ${alto}`}
       role="img"
       aria-label="Evolución semanal del riesgo de año malo y del rinde esperado desde la siembra"
     >
       {/* Período que define el rinde */}
       <rect
-        className="seg-periodo"
+        className="fill-primary-soft opacity-60"
         x={x(s.inicio_periodo_critico)}
         y={MARGEN.arriba - 4}
         width={Math.max(0, x(s.fin_periodo_critico) - x(s.inicio_periodo_critico))}
@@ -74,11 +79,11 @@ function GraficoSemanal({ s }: { s: SeguimientoResponse }) {
 
       {panelProb && (
         <g>
-          <text className="seg-eje" x={2} y={yProb(0.5) + 4}>1 de 2</text>
-          <text className="seg-eje" x={2} y={yProb(0) + 4}>0</text>
+          <text className="fill-muted-foreground text-[10px]" x={2} y={yProb(0.5) + 4}>1 de 2</text>
+          <text className="fill-muted-foreground text-[10px]" x={2} y={yProb(0) + 4}>0</text>
           {s.prob_anio_malo_tipica != null && (
             <line
-              className="seg-habitual"
+              className="stroke-muted-foreground [stroke-dasharray:3_3]"
               x1={MARGEN.izq}
               x2={ANCHO - MARGEN.der}
               y1={yProb(s.prob_anio_malo_tipica)}
@@ -87,9 +92,9 @@ function GraficoSemanal({ s }: { s: SeguimientoResponse }) {
               <title>{`Lo habitual: ${frecuencia(s.prob_anio_malo_tipica)}`}</title>
             </line>
           )}
-          <path className="seg-linea-prob" d={linea(conProb, (p) => yProb(p.prob_anio_malo!))} />
+          <path className="fill-none stroke-risk-high stroke-2" d={linea(conProb, (p) => yProb(p.prob_anio_malo!))} />
           {conProb.map((p) => (
-            <circle key={p.fecha} className="seg-punto-prob" cx={x(p.fecha)} cy={yProb(p.prob_anio_malo!)} r={3}>
+            <circle key={p.fecha} className="fill-risk-high" cx={x(p.fecha)} cy={yProb(p.prob_anio_malo!)} r={3}>
               <title>{`${p.dias_observados === 0 ? 'Al sembrar' : `Semana del ${diaMes(p.fecha)}`}: ${frecuencia(p.prob_anio_malo!)} con rinde bajo`}</title>
             </circle>
           ))}
@@ -98,10 +103,10 @@ function GraficoSemanal({ s }: { s: SeguimientoResponse }) {
 
       {conRinde.length > 0 && (
         <g>
-          <text className="seg-eje" x={2} y={yQq(qMax) + 8}>{Math.round(kgHaAQq(qMax))}</text>
-          <text className="seg-eje" x={2} y={yQq(qMin)}>{Math.round(kgHaAQq(qMin))}</text>
+          <text className="fill-muted-foreground text-[10px]" x={2} y={yQq(qMax) + 8}>{Math.round(kgHaAQq(qMax))}</text>
+          <text className="fill-muted-foreground text-[10px]" x={2} y={yQq(qMin)}>{Math.round(kgHaAQq(qMin))}</text>
           <path
-            className="seg-banda"
+            className="fill-water-rain-soft stroke-water-rain-border"
             d={`${linea(conRinde, (p) => yQq(p.rinde_kg_ha!.anio_bueno!))} ${[...conRinde]
               .reverse()
               .map((p) => `L${x(p.fecha).toFixed(1)},${yQq(p.rinde_kg_ha!.anio_malo!).toFixed(1)}`)
@@ -109,7 +114,7 @@ function GraficoSemanal({ s }: { s: SeguimientoResponse }) {
           />
           {s.rinde_normal_kg_ha != null && (
             <line
-              className="seg-habitual"
+              className="stroke-muted-foreground [stroke-dasharray:3_3]"
               x1={MARGEN.izq}
               x2={ANCHO - MARGEN.der}
               y1={yQq(s.rinde_normal_kg_ha)}
@@ -119,13 +124,13 @@ function GraficoSemanal({ s }: { s: SeguimientoResponse }) {
             </line>
           )}
           <path
-            className="seg-linea-rinde"
+            className="fill-none stroke-primary stroke-2"
             d={linea(conRinde, (p) => yQq(p.rinde_kg_ha!.esperado ?? p.rinde_kg_ha!.normal ?? 0))}
           />
           {conRinde.map((p) => (
             <circle
               key={p.fecha}
-              className="seg-punto-rinde"
+              className="fill-primary"
               cx={x(p.fecha)}
               cy={yQq(p.rinde_kg_ha!.esperado ?? 0)}
               r={3}
@@ -136,9 +141,9 @@ function GraficoSemanal({ s }: { s: SeguimientoResponse }) {
         </g>
       )}
 
-      <text className="seg-eje" x={x(s.fecha_siembra)} y={alto - 4}>{diaMes(s.fecha_siembra)}</text>
-      <text className="seg-eje" x={x(s.inicio_periodo_critico)} y={alto - 4}>{diaMes(s.inicio_periodo_critico)}</text>
-      <text className="seg-eje seg-eje-fin" x={x(s.fin_periodo_critico)} y={alto - 4} textAnchor="end">
+      <text className="fill-muted-foreground text-[10px]" x={x(s.fecha_siembra)} y={alto - 4}>{diaMes(s.fecha_siembra)}</text>
+      <text className="fill-muted-foreground text-[10px]" x={x(s.inicio_periodo_critico)} y={alto - 4}>{diaMes(s.inicio_periodo_critico)}</text>
+      <text className="fill-muted-foreground text-[10px]" x={x(s.fin_periodo_critico)} y={alto - 4} textAnchor="end">
         {diaMes(s.fin_periodo_critico)}
       </text>
     </svg>
@@ -147,7 +152,7 @@ function GraficoSemanal({ s }: { s: SeguimientoResponse }) {
 
 function TablaTecnica({ s }: { s: SeguimientoResponse }) {
   return (
-    <table className="detalle-tecnico-tabla">
+    <table className="w-full text-left text-xs tabular-nums [&_td]:py-1.5 [&_td]:pr-2 [&_th]:py-1.5 [&_th]:pr-2 [&_tr]:border-b">
       <thead>
         <tr>
           <th scope="col">Fecha</th>
@@ -188,15 +193,14 @@ export function SeguimientoCampana({
   const [tecnico, setTecnico] = useState(false)
 
   return (
-    <section className="panel-section seguimiento-section" aria-live="polite" aria-busy={cargando}>
-      <div className="section-header-row">
-        <h2 className="section-title">
-          <CalendarCheck size={16} aria-hidden="true" /> Cómo viene la campaña
-        </h2>
-      </div>
-
+    <Seccion titulo="Cómo viene la campaña">
       {aviso && <AvisoEstadoDatos estado={aviso} onReintentar={onReintentar} />}
-      {cargando && !seguimiento && <p className="seg-cargando">Consultando datos satelitales…</p>}
+      {cargando && !seguimiento && (
+        <div aria-busy="true" aria-label="Consultando datos satelitales" className="flex flex-col gap-3">
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      )}
 
       {seguimiento && (
         <SeguimientoContenido
@@ -208,8 +212,14 @@ export function SeguimientoCampana({
       )}
 
       {acciones}
-    </section>
+    </Seccion>
   )
+}
+
+const COLOR_NIVEL: Record<Nivel, string> = {
+  malo: 'text-heat-soil-dark',
+  bueno: 'text-risk-low',
+  neutro: 'text-muted-foreground',
 }
 
 function SeguimientoContenido({
@@ -229,36 +239,36 @@ function SeguimientoContenido({
   const avancePct = Math.round((s.dias_observados / s.dias_periodo_critico) * 100)
 
   return (
-    <div className="seg-contenido">
-      <p className="seg-encabezado">
-        <strong>{textoEncabezadoSiembra(nombreCultivo, s.fecha_siembra)}</strong>
-      </p>
-      <p className="seg-etapa">{textoEtapa(s)}</p>
+    <div className="flex flex-col gap-4 text-sm">
+      <div>
+        <p className="text-base font-semibold">{textoEncabezadoSiembra(nombreCultivo, s.fecha_siembra)}</p>
+        <p className="text-muted-foreground">{textoEtapa(s)}</p>
+      </div>
       {s.etapa === 'en_curso' && (
         <div
-          className="seg-avance"
+          className="h-2 shrink-0 overflow-hidden rounded-full bg-muted"
           role="progressbar"
           aria-valuenow={avancePct}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-label="Avance del período que define el rinde"
         >
-          <div className="seg-avance-relleno" style={{ width: `${avancePct}%` }} />
+          <div className="h-full rounded-full bg-primary" style={{ width: `${avancePct}%` }} />
         </div>
       )}
 
       {evolucion && s.serie.length > 1 && (
-        <p className={`seg-evolucion nivel-${evolucion.nivel}`}>
-          Riesgo de año malo: <strong>{evolucion.texto}</strong>{' '}
+        <p>
+          Riesgo de año malo: <strong className="tabular-nums">{evolucion.texto}</strong>{' '}
           {evolucion.cambio && (
-            <span className="seg-flecha">
+            <span className={cn('font-semibold', COLOR_NIVEL[evolucion.nivel])}>
               {evolucion.flecha} {evolucion.cambio}
             </span>
           )}
         </p>
       )}
 
-      {s.observado && <p className="seg-porque">{textoPorQue(s.observado)}</p>}
+      {s.observado && <p className="text-muted-foreground">{textoPorQue(s.observado)}</p>}
 
       {ultimo && (
         <RiesgoRindeResumen
@@ -276,14 +286,16 @@ function SeguimientoContenido({
 
       {s.serie.length > 1 && <GraficoSemanal s={s} />}
 
-      <p className="rr-pie">
-        <Info size={12} aria-hidden="true" /> {textoUltimoDato(s.fecha_ultimo_dato)} {TEXTO_LO_QUE_NO_VE}
+      <p className="text-xs text-muted-foreground">
+        {textoUltimoDato(s.fecha_ultimo_dato)} {TEXTO_LO_QUE_NO_VE}
       </p>
 
-      <button type="button" className="detail-link-btn detalle-tecnico-btn" onClick={onTecnico} aria-expanded={tecnico}>
-        {tecnico ? '− Ocultar detalle técnico' : 'Ver detalle técnico'}
-      </button>
-      {tecnico && <TablaTecnica s={s} />}
+      <BotonDetalle abierto={tecnico} onCambiar={onTecnico}>
+        {tecnico ? 'Ocultar detalle técnico' : 'Ver detalle técnico'}
+      </BotonDetalle>
+      <Desplegable abierto={tecnico}>
+        <TablaTecnica s={s} />
+      </Desplegable>
     </div>
   )
 }

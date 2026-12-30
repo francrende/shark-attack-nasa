@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+from services.periodo_lluvia import FUENTE_TOTAL_MENSUAL, fin_de_mes, normalizar_fuente
 
 
 # ---------------------------------------------------------------------------
@@ -256,6 +258,7 @@ class CampaignCreate(BaseModel):
     rinde_kg_ha: float | None = Field(default=None, ge=0)
     resultado_notas: str | None = Field(default=None, max_length=1000)
     simulacion_json: dict[str, Any] | None = None
+    cultivar: str | None = Field(default=None, max_length=120)
 
     @model_validator(mode="after")
     def _cosecha_despues_de_siembra(self) -> "CampaignCreate":
@@ -273,6 +276,7 @@ class CampaignUpdate(BaseModel):
     rinde_kg_ha: float | None = Field(default=None, ge=0)
     resultado_notas: str | None = Field(default=None, max_length=1000)
     simulacion_json: dict[str, Any] | None = None
+    cultivar: str | None = Field(default=None, max_length=120)
 
 
 class CampaignResponse(BaseModel):
@@ -286,7 +290,281 @@ class CampaignResponse(BaseModel):
     rinde_kg_ha: float | None = None
     resultado_notas: str | None = None
     simulacion_json: dict[str, Any] | None = None
+    cultivar: str | None = None
     created_at: datetime
+
+
+# ---------------------------------------------------------------------------
+# Labores y balance de nutrientes del lote (módulo de gestión)
+# ---------------------------------------------------------------------------
+
+LaborTipo = Literal["siembra", "fertilizacion", "pulverizacion", "labranza", "riego", "cosecha", "otra"]
+LaborUnidad = Literal["kg_ha", "l_ha", "t_ha", "mm", "otra"]
+NutrientesOrigen = Literal["usuario", "catalogo"]
+
+_KG_NUTRIENTE = {"ge": 0, "le": 2000}
+
+
+class LaborCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fecha: date
+    tipo: LaborTipo
+    campaign_id: UUID | None = None
+    producto: str | None = Field(default=None, max_length=120)
+    dosis: float | None = Field(default=None, ge=0, le=100_000)
+    unidad: LaborUnidad | None = None
+    n_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    p_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    k_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    s_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    notas: str | None = Field(default=None, max_length=1000)
+    extra: dict[str, Any] = Field(default_factory=dict)
+
+
+class LaborUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fecha: date | None = None
+    tipo: LaborTipo | None = None
+    campaign_id: UUID | None = None
+    producto: str | None = Field(default=None, max_length=120)
+    dosis: float | None = Field(default=None, ge=0, le=100_000)
+    unidad: LaborUnidad | None = None
+    n_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    p_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    k_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    s_kg_ha: float | None = Field(default=None, **_KG_NUTRIENTE)
+    notas: str | None = Field(default=None, max_length=1000)
+    extra: dict[str, Any] | None = None
+
+
+class LaborResponse(BaseModel):
+    id: UUID
+    field_id: UUID
+    user_id: UUID
+    campaign_id: UUID | None = None
+    fecha: date
+    tipo: LaborTipo
+    producto: str | None = None
+    dosis: float | None = None
+    unidad: LaborUnidad | None = None
+    n_kg_ha: float | None = None
+    p_kg_ha: float | None = None
+    k_kg_ha: float | None = None
+    s_kg_ha: float | None = None
+    # "catalogo" = calculados a partir del producto y la dosis; "usuario" = cargados a mano.
+    nutrientes_origen: NutrientesOrigen | None = None
+    notas: str | None = None
+    extra: dict[str, Any] = Field(default_factory=dict)
+    importacion_id: UUID | None = None
+    created_at: datetime
+    # No se guarda: avisa al crear o editar si no se pudieron calcular los nutrientes.
+    aviso: str | None = None
+
+
+class BalanceCampana(BaseModel):
+    campaign_id: UUID
+    cultivo: str
+    campana: CampanaTipo | None = None
+    fecha_inicio: date
+    fecha_fin: date | None = None
+    rinde_kg_ha: float | None = None
+    n_exportado: float
+    n_aplicado: float
+    n_fijado: float
+    n_balance: float
+    p_exportado: float
+    p_aplicado: float
+    p_balance: float
+    fertilizacion_cargada: bool
+
+
+class BalanceAcumulado(BaseModel):
+    n_balance: float
+    p_balance: float
+    n_exportado: float
+    p_exportado: float
+    n_aplicado: float
+    p_aplicado: float
+    n_fijado: float
+
+
+class CampanaExcluida(BaseModel):
+    campaign_id: UUID
+    cultivo: str
+    motivo: str
+
+
+class BalanceNutrientesResponse(BaseModel):
+    """Balance estimado de N y P del lote (kg/ha): aplicado + fijado − exportado."""
+
+    field_id: UUID
+    desde: date
+    hasta: date
+    campanas: list[BalanceCampana]
+    acumulado: BalanceAcumulado
+    fertilizacion_cargada: bool
+    campanas_excluidas: list[CampanaExcluida]
+    explicacion: str
+    advertencias: list[str]
+    fuentes: list[str]
+
+
+# ---------------------------------------------------------------------------
+# Registros del lote: análisis de suelo, humedad, lluvias, gastos y registro libre
+# ---------------------------------------------------------------------------
+
+P_METODOS = ("bray_1", "olsen", "mehlich_3", "otro")
+CATEGORIAS_GASTO = (
+    "semilla", "fertilizante", "agroquimicos", "labores", "cosecha", "flete",
+    "comercializacion", "arrendamiento", "seguro", "estructura", "otros",
+)
+PMetodo = Literal["bray_1", "olsen", "mehlich_3", "otro"]
+TipoHumedad = Literal["volumetrica", "gravimetrica"]
+CategoriaGasto = Literal[
+    "semilla", "fertilizante", "agroquimicos", "labores", "cosecha", "flete",
+    "comercializacion", "arrendamiento", "seguro", "estructura", "otros",
+]
+Moneda = Literal["ARS", "USD"]
+
+
+class _RegistroLoteBase(BaseModel):
+    """Columnas comunes de los registros del lote. Los campos desconocidos van a ``extra``."""
+
+    model_config = ConfigDict(extra="allow")
+
+    fecha: date
+    campaign_id: UUID | None = None
+    notas: str | None = Field(default=None, max_length=1000)
+    extra: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _desconocidos_a_extra(self):
+        desconocidos = self.__pydantic_extra__ or {}
+        if desconocidos:
+            self.extra = {**(self.extra or {}), **desconocidos}
+            self.__pydantic_extra__ = {}
+        return self
+
+
+class _ConProfundidad(BaseModel):
+    profundidad_desde_cm: float | None = Field(default=None, ge=0, le=500)
+    profundidad_hasta_cm: float | None = Field(default=None, ge=0, le=500)
+
+    @model_validator(mode="after")
+    def _profundidad_ordenada(self):
+        desde, hasta = self.profundidad_desde_cm, self.profundidad_hasta_cm
+        if desde is not None and hasta is not None and hasta < desde:
+            raise ValueError("La profundidad final no puede ser menor que la inicial.")
+        return self
+
+
+class AnalisisSueloCreate(_RegistroLoteBase, _ConProfundidad):
+    laboratorio: str | None = Field(default=None, max_length=120)
+    p_ppm: float | None = Field(default=None, ge=0, le=1000)
+    p_metodo: PMetodo | None = "bray_1"
+    n_nitratos_ppm: float | None = Field(default=None, ge=0, le=1000)
+    materia_organica_pct: float | None = Field(default=None, ge=0, le=100)
+    carbono_organico_pct: float | None = Field(default=None, ge=0, le=100)
+    ph: float | None = Field(default=None, ge=0, le=14)
+    k_ppm: float | None = Field(default=None, ge=0, le=10000)
+    s_sulfatos_ppm: float | None = Field(default=None, ge=0, le=1000)
+    zn_ppm: float | None = Field(default=None, ge=0, le=1000)
+    cic_cmol_kg: float | None = Field(default=None, ge=0, le=200)
+    conductividad_ds_m: float | None = Field(default=None, ge=0, le=100)
+
+
+class MedicionHumedadCreate(_RegistroLoteBase, _ConProfundidad):
+    humedad_pct: float | None = Field(default=None, ge=0, le=100)
+    tipo_humedad: TipoHumedad | None = None
+    agua_util_mm: float | None = Field(default=None, ge=0, le=2000)
+    metodo: str | None = Field(default=None, max_length=80)
+
+
+class LluviaCreate(_RegistroLoteBase):
+    mm: float = Field(ge=0, le=500)
+    # Período medido: "total_semanal" (los 7 días que terminan en la fecha), "total_mensual" (el mes
+    # de la fecha) o cualquier otra fuente, que vale por un día.
+    fuente: Annotated[str, BeforeValidator(normalizar_fuente)] = Field(
+        default="pluviometro", min_length=1, max_length=60
+    )
+
+    @model_validator(mode="after")
+    def _mes_con_fecha_de_cierre(self):
+        # Misma fecha para todo el mes: cargar de nuevo el total lo reemplaza en vez de duplicarlo.
+        if self.fuente == FUENTE_TOTAL_MENSUAL and self.fecha is not None:
+            self.fecha = fin_de_mes(self.fecha)
+        return self
+
+
+class GastoCreate(_RegistroLoteBase):
+    categoria: CategoriaGasto
+    descripcion: str | None = Field(default=None, max_length=300)
+    monto: float = Field(ge=0, le=1e12)
+    moneda: Moneda
+    # True: el monto es por hectárea; False: es el total del lote.
+    por_hectarea: bool = False
+    proveedor: str | None = Field(default=None, max_length=120)
+
+
+class RegistroLibreCreate(_RegistroLoteBase):
+    tipo: str = Field(min_length=1, max_length=80)
+    titulo: str | None = Field(default=None, max_length=200)
+    datos: dict[str, Any] = Field(default_factory=dict)
+
+
+def _version_parcial(modelo: type[BaseModel], nombre: str) -> type[BaseModel]:
+    """Copia de ``modelo`` con todos los campos opcionales, para los PATCH.
+
+    Conserva rangos y validadores; un campo omitido no se toca.
+    """
+    import copy
+
+    from pydantic import create_model
+
+    campos: dict[str, Any] = {}
+    for clave, info in modelo.model_fields.items():
+        info_parcial = copy.deepcopy(info)
+        info_parcial.default = None
+        info_parcial.default_factory = None
+        campos[clave] = (info.annotation | None, info_parcial)
+    return create_model(nombre, __base__=modelo, **campos)
+
+
+AnalisisSueloUpdate = _version_parcial(AnalisisSueloCreate, "AnalisisSueloUpdate")
+MedicionHumedadUpdate = _version_parcial(MedicionHumedadCreate, "MedicionHumedadUpdate")
+LluviaUpdate = _version_parcial(LluviaCreate, "LluviaUpdate")
+GastoUpdate = _version_parcial(GastoCreate, "GastoUpdate")
+RegistroLibreUpdate = _version_parcial(RegistroLibreCreate, "RegistroLibreUpdate")
+
+
+class _RegistroLoteRespuesta(BaseModel):
+    id: UUID
+    field_id: UUID
+    user_id: UUID
+    importacion_id: UUID | None = None
+    created_at: datetime
+
+
+class AnalisisSueloResponse(AnalisisSueloCreate, _RegistroLoteRespuesta):
+    model_config = ConfigDict(extra="ignore")
+
+
+class MedicionHumedadResponse(MedicionHumedadCreate, _RegistroLoteRespuesta):
+    model_config = ConfigDict(extra="ignore")
+
+
+class LluviaResponse(LluviaCreate, _RegistroLoteRespuesta):
+    model_config = ConfigDict(extra="ignore")
+
+
+class GastoResponse(GastoCreate, _RegistroLoteRespuesta):
+    model_config = ConfigDict(extra="ignore")
+
+
+class RegistroLibreResponse(RegistroLibreCreate, _RegistroLoteRespuesta):
+    model_config = ConfigDict(extra="ignore")
 
 
 # ---------------------------------------------------------------------------
@@ -312,7 +590,13 @@ class SimulateRequest(_Estricto):
     coordenadas: Coordenadas
     campana: Campana
     cultivo_anterior: str | None = None
-    objetivo_productor: ObjetivoProductor = "equilibrio"
+    # Obsoleto: la respuesta analiza los tres enfoques (`analisis_objetivos`). Se sigue aceptando
+    # porque el front y el back se despliegan por separado y un front viejo no debe recibir 422.
+    objetivo_productor: ObjetivoProductor | None = Field(
+        default=None,
+        deprecated=True,
+        description="Obsoleto y sin efecto: la respuesta trae los tres enfoques en `analisis_objetivos`.",
+    )
     simulacion_what_if: SimulacionWhatIf | None = None
     # BACK-24: campo guardado. Con él, suelo y topografía salen de public.fields (si son reales)
     # y lo que falte se busca y se guarda. Requiere Bearer token. Sin él, todo sigue como §5.
@@ -450,9 +734,29 @@ class RecomendacionPrincipal(BaseModel):
     explicacion: str
 
 
-class ItemRanking(CamposDistribucionPredictiva):
+class PuntajePorObjetivo(BaseModel):
+    """Puntaje final del cultivo con los pesos (clima, suelo) de cada enfoque."""
+
+    resiliencia_hidroclimatica: float
+    equilibrio: float
+    conservacion_suelo: float
+
+
+class AnalisisObjetivoOut(BaseModel):
+    """Mejor cultivo sembrable de un enfoque. ML-28 va a sumar el enfoque ``mayor_margen``."""
+
+    objetivo: ObjetivoProductor
     cultivo: str
     score_final: float
+    riesgo: NivelRiesgo
+    rinde_kg_ha: RindeKgHaOut | None = None
+    es_recomendado: bool = Field(description="Si coincide con el cultivo de `recomendacion_principal`.")
+
+
+class ItemRanking(CamposDistribucionPredictiva):
+    cultivo: str
+    score_final: float = Field(description="Puntaje con igual peso para clima y suelo (enfoque de equilibrio).")
+    puntaje_por_objetivo: PuntajePorObjetivo | None = None
     riesgo: NivelRiesgo
     # ML-16: aptitud frente al agua y el clima y aporte al suelo de cada cultivo (no solo del ganador)
     sub_scores: SubScores | None = None
@@ -505,6 +809,13 @@ class SimulateResponse(BaseModel):
     perfil_suelo: PerfilSueloOut
     anomalias_detectadas: list[AnomaliaDetectada]
     recomendacion_principal: RecomendacionPrincipal
+    analisis_objetivos: list[AnalisisObjetivoOut] = Field(
+        default_factory=list,
+        description="Ganador de cada enfoque: resistir el clima, equilibrio y cuidar el suelo.",
+    )
+    resumen_objetivos: str = Field(
+        default="", description="Qué se gana y qué se resigna con cada enfoque, en lenguaje de productor."
+    )
     ranking_cultivos: list[ItemRanking]
     validacion_local_requerida: ValidacionLocal
     cobertura_12_meses: Cobertura12Meses
@@ -690,6 +1001,15 @@ class NormalesHistorialOut(BaseModel):
     campanas_completas: int
 
 
+class MesSatelitalOut(BaseModel):
+    mes: str = Field(description='Mes calendario, "AAAA-MM".')
+    completo: bool = Field(description="False para el mes en curso o con días sin dato.")
+    lluvia_mm: float | None = None
+    lluvia_normal_mm: float | None = Field(default=None, description="Promedio de ese mes en los años anteriores.")
+    agua_raices_pct: int | None = None
+    agua_raices_normal_pct: int | None = None
+
+
 class HistorialResponse(BaseModel):
     """Información histórica real del lote por campaña agrícola (BACK-31)."""
 
@@ -697,4 +1017,201 @@ class HistorialResponse(BaseModel):
     departamento_referencia: DepartamentoReferenciaOut | None = None
     normales: NormalesHistorialOut
     campanas: list[CampanaHistorialOut]
+    ultimos_meses: list[MesSatelitalOut] = Field(
+        default_factory=list, description="Últimos 12 meses, del más viejo al actual. Solo meses con dato."
+    )
     advertencias: list[str] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Ficha del lote (GET /api/v1/fields/{field_id}/ficha)
+# ---------------------------------------------------------------------------
+
+
+class ResumenSuelo(BaseModel):
+    ultimo_analisis: AnalisisSueloResponse | None = None
+    analisis: list[AnalisisSueloResponse]
+
+
+class LluviaMensual(BaseModel):
+    mes: str  # "AAAA-MM"
+    mm: float
+
+
+class ResumenLluvias(BaseModel):
+    # None = no hay registros en ese período (no es lo mismo que 0 mm).
+    mm_ultimos_30_dias: float | None = None
+    mm_campana_en_curso: float | None = None
+    por_mes: list[LluviaMensual]
+    fecha_ultimo_registro: date | None = None
+    ultimas: list[LluviaResponse]
+
+
+class TotalGasto(BaseModel):
+    campaign_id: UUID | None = None
+    moneda: Moneda
+    categoria: CategoriaGasto
+    # None = falta la superficie del lote para pasar entre total y por hectárea.
+    total_lote: float | None = None
+    por_ha: float | None = None
+    cantidad: int
+
+
+class ResumenGastos(BaseModel):
+    totales: list[TotalGasto]
+    ultimos: list[GastoResponse]
+
+
+class ResumenRegistros(BaseModel):
+    por_tipo: dict[str, int]
+    ultimos: list[RegistroLibreResponse]
+
+
+class ItemCarga(BaseModel):
+    """Un dato que conviene tener cargado en el lote, y si ya está."""
+
+    codigo: Literal["superficie", "analisis_suelo", "campanas", "rindes", "labores", "lluvias", "gastos"]
+    titulo: str
+    # Por qué conviene cargarlo (pendiente) o vacío si ya está.
+    detalle: str | None = None
+    completo: bool
+
+
+class FichaLoteResponse(BaseModel):
+    """Todo lo cargado de un lote en una sola respuesta, sin llamar a servicios externos."""
+
+    lote: FieldResponse
+    campanas: list[CampaignResponse]
+    campana_en_curso: CampaignResponse | None = None
+    labores: list[LaborResponse]
+    balance_nutrientes: BalanceNutrientesResponse
+    suelo: ResumenSuelo
+    humedad: list[MedicionHumedadResponse]
+    lluvias: ResumenLluvias
+    gastos: ResumenGastos
+    registros: ResumenRegistros
+    cantidades: dict[str, int]
+    # Las frases de los ítems pendientes de ``carga``.
+    datos_faltantes: list[str]
+    carga: list[ItemCarga]
+    advertencias: list[str]
+
+
+# ---------------------------------------------------------------------------
+# Importador de planillas (módulo de gestión)
+# ---------------------------------------------------------------------------
+
+TipoImportacion = Literal["analisis_suelo", "mediciones_humedad", "lluvias", "gastos", "labores", "registros"]
+# estructurada: detección por nombres de columna. libre: un modelo de lenguaje propone tipo y columnas.
+ModoImportacion = Literal["estructurada", "libre"]
+ConfianzaInterpretacion = Literal["alta", "media", "baja"]
+EstadoImportacion = Literal["vista_previa", "confirmada", "deshecha"]
+FormatoHoja = Literal["largo", "lluvia_diaria", "lluvia_mensual"]
+
+
+class ColumnaImportacion(BaseModel):
+    indice: int
+    encabezado: str
+    # Campo destino; None = la columna se guarda igual, en los datos adicionales del registro.
+    campo: str | None = None
+    # 1 = coincidencia exacta del encabezado; menos = parecida, conviene revisarla.
+    confianza: float | None = None
+    ejemplos: list[str] = Field(default_factory=list)
+
+
+class CampoImportacion(BaseModel):
+    campo: str
+    etiqueta: str
+    requerido: bool
+    clase: str
+    opciones: list[str] | None = None
+    ayuda: str | None = None
+
+
+class FilaMuestra(BaseModel):
+    fila: int
+    lote: str | None = None
+    datos: dict[str, Any]
+
+
+class ErrorFila(BaseModel):
+    fila: int
+    mensaje: str
+
+
+class HojaImportacion(BaseModel):
+    nombre: str
+    incluir: bool = True
+    tipo: TipoImportacion
+    tipo_detectado: TipoImportacion
+    formato: FormatoHoja
+    fila_encabezado: int | None = None
+    columnas: list[ColumnaImportacion]
+    campos_disponibles: list[CampoImportacion]
+    valores_fijos: dict[str, Any]
+    faltantes: list[CampoImportacion]
+    total_filas: int
+    filas_validas: int
+    muestra: list[FilaMuestra]
+    errores: list[ErrorFila]
+    errores_total: int
+    avisos: list[str]
+    # Solo en modo libre: lo que entendió el modelo de la hoja.
+    titulo: str | None = None
+    descripcion: str | None = None
+    confianza: ConfianzaInterpretacion | None = None
+
+
+class TipoImportacionOpcion(BaseModel):
+    tipo: TipoImportacion
+    etiqueta: str
+
+
+class ImportacionResponse(BaseModel):
+    id: UUID
+    archivo_nombre: str
+    estado: EstadoImportacion
+    field_id: UUID | None = None
+    created_at: datetime
+    modo: ModoImportacion = "estructurada"
+    filas_ok: int = 0
+    filas_error: int = 0
+    hojas: list[HojaImportacion]
+    tipos_disponibles: list[TipoImportacionOpcion]
+    # Lo que pasó al confirmar: cuántos registros quedaron por tipo y avisos (por ejemplo, lluvias repetidas).
+    insertados: dict[str, int] = Field(default_factory=dict)
+    avisos: list[str] = Field(default_factory=list)
+
+
+class ImportacionResumen(BaseModel):
+    id: UUID
+    archivo_nombre: str
+    estado: EstadoImportacion
+    field_id: UUID | None = None
+    tipos: list[TipoImportacion] = Field(default_factory=list)
+    filas_ok: int = 0
+    filas_error: int = 0
+    insertados: dict[str, int] = Field(default_factory=dict)
+    created_at: datetime
+    confirmada_at: datetime | None = None
+    deshecha_at: datetime | None = None
+
+
+class RevisionHoja(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nombre: str
+    incluir: bool = True
+    tipo: TipoImportacion | None = None
+    # Índice de columna (como texto) -> campo destino, o None para guardarla en los datos adicionales.
+    mapeo: dict[str, str | None] | None = None
+    valores_fijos: dict[str, Any] = Field(default_factory=dict)
+
+
+class RevisionImportacion(BaseModel):
+    """Correcciones del usuario sobre la vista previa. Lo que no se manda queda como estaba."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field_id: UUID | None = None
+    hojas: list[RevisionHoja] = Field(default_factory=list)
