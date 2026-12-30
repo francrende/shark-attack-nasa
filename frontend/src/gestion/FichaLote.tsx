@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { FichaLoteResponse, TelemetriaNasa, TelemetriaNasaInfo, UserField } from '../types/api'
 import { fetchFichaLote, type RutaRegistro } from '../services/gestionClient'
-import { formatHumanDate, formatMonto, formatNumero, formatQq, formatSaldoKgHa } from '../utils/formatters'
+import { formatHumanDate, formatIdentificador, formatMonto, formatNumero, formatQq, formatSaldoKgHa } from '../utils/formatters'
 import {
   ANALISIS_SUELO,
   CATEGORIAS_GASTO,
@@ -270,7 +270,7 @@ function SueloEstimado({ lote }: { lote: UserField }) {
   return (
     <Seccion titulo="Suelo estimado del lote">
       <Metricas>
-        <Metrica etiqueta="Tipo de suelo" valor={lote.textura_predominante ?? '—'} />
+        <Metrica etiqueta="Tipo de suelo" valor={lote.textura_predominante ? formatIdentificador(lote.textura_predominante) : '—'} />
         <Metrica etiqueta="Materia orgánica" valor={mo !== null && mo !== undefined ? `${formatNumero(mo / 10)} %` : '—'} />
         <Metrica etiqueta="Acidez del suelo (pH)" valor={lote.ph !== null && lote.ph !== undefined ? formatNumero(lote.ph) : '—'} />
       </Metricas>
