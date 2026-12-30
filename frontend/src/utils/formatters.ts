@@ -179,6 +179,12 @@ export function formatNumero(valor: number): string {
   return NUMERO_AR.format(valor)
 }
 
+/** "franco_arcilloso" → "Franco arcilloso". */
+export function formatIdentificador(id: string): string {
+  const limpio = id.replace(/_/g, ' ')
+  return limpio.charAt(0).toUpperCase() + limpio.slice(1)
+}
+
 /** 85 → "85 mm". */
 export function formatMm(mm: number): string {
   return `${ENTERO_AR.format(mm)} mm`

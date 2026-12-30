@@ -44,7 +44,7 @@ export function PestanaResumen({ ficha, onCargar }: Props) {
         <div className="grid gap-3 md:grid-cols-3">
           <Kpi
             Icono={CloudRain}
-            etiqueta="Lluvia de los últimos 30 días"
+            etiqueta="Lluvia medida en el lote, últimos 30 días"
             valor={lluvias.mm_ultimos_30_dias !== null ? formatMm(lluvias.mm_ultimos_30_dias) : null}
             vacio={
               lluvias.fecha_ultimo_registro

@@ -12,6 +12,7 @@ import type {
 } from '../types/api'
 import {
   formatHumanDate,
+  formatIdentificador,
   formatSignedAnomalyPct,
   humanizeAgronomicWarnings,
 } from '../utils/formatters'
@@ -34,17 +35,12 @@ interface TelemetryCardsProps {
   isRetryingFieldData?: boolean
 }
 
-function formatSoilTexture(textureRaw: string): string {
-  const clean = textureRaw.replace(/_/g, ' ')
-  return clean.charAt(0).toUpperCase() + clean.slice(1)
-}
-
 function formatCropName(cultivoRaw: string): string {
   const meta = (
     CULTIVOS_CATALOGO as Record<string, { nombre: string } | undefined>
   )[cultivoRaw]
   if (meta?.nombre) return meta.nombre
-  return formatSoilTexture(cultivoRaw)
+  return formatIdentificador(cultivoRaw)
 }
 
 function formatLatestCampaign(campaign: FieldCampaign): string {
@@ -199,7 +195,7 @@ export function TelemetryCards({
       : null
 
   const textureText = perfilSuelo?.textura_predominante
-    ? formatSoilTexture(perfilSuelo.textura_predominante)
+    ? formatIdentificador(perfilSuelo.textura_predominante)
     : null
 
   const heatInfo =
