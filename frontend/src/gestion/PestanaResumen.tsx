@@ -1,10 +1,10 @@
-import { CircleCheck, CircleDashed, CloudRain, FlaskConical, Sprout, type LucideIcon } from 'lucide-react'
+import { CircleCheck, CircleDashed, CloudRain, FlaskConical, type LucideIcon } from 'lucide-react'
 import { Aviso } from '@/components/Aviso'
 import { Seccion } from '@/components/Seccion'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import type { FichaLoteResponse, ItemCarga } from '../types/api'
-import { formatHumanDate, formatMm, formatNumero, formatSaldoKgHa } from '../utils/formatters'
+import { formatHumanDate, formatMm, formatNumero } from '../utils/formatters'
 import { nombreCultivo } from './campanas'
 
 export type CodigoCarga = ItemCarga['codigo']
@@ -18,9 +18,8 @@ interface Props {
 export function PestanaResumen({ ficha, onCargar }: Props) {
   const enCurso = ficha.campana_en_curso
   const analisis = ficha.suelo.ultimo_analisis
-  const { lluvias, balance_nutrientes: balance, carga = [] } = ficha
+  const { lluvias, carga = [] } = ficha
   const pendientes = carga.filter((i) => !i.completo)
-  const faltaRinde = pendientes.some((i) => i.codigo === 'rindes')
 
   return (
     <>
@@ -41,7 +40,7 @@ export function PestanaResumen({ ficha, onCargar }: Props) {
             )}
           </p>
         </div>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2">
           <Kpi
             Icono={CloudRain}
             etiqueta="Lluvia medida en el lote, últimos 30 días"
@@ -64,18 +63,6 @@ export function PestanaResumen({ ficha, onCargar }: Props) {
             }
             vacio="Sin análisis"
             accion={{ texto: 'Cargar análisis', onClick: () => onCargar('analisis_suelo') }}
-          />
-          <Kpi
-            Icono={Sprout}
-            etiqueta="Saldo de nitrógeno"
-            valor={balance.campanas.length ? formatSaldoKgHa(balance.acumulado.n_balance) : null}
-            lectura="Últimas campañas cosechadas"
-            vacio="Se calcula con el rinde de una cosecha"
-            accion={
-              faltaRinde
-                ? { texto: 'Cargar rinde', onClick: () => onCargar('rindes') }
-                : { texto: 'Ver campañas', onClick: () => onCargar('campanas') }
-            }
           />
         </div>
       </section>

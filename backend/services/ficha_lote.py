@@ -128,7 +128,7 @@ def items_de_carga(
     if cosechadas:  # sin cosechas todavía no hay rinde que pedir
         items.insert(3, (
             "rindes", "Rindes de las cosechas", sin_rinde == 0,
-            f"{sin_rinde} campaña(s) cosechada(s) sin rinde: cárguelo para calcular el balance de nutrientes.",
+            f"{sin_rinde} campaña(s) cosechada(s) sin rinde: cárguelo para compararlo con el de la zona.",
         ))
     return [
         {"codigo": codigo, "titulo": titulo, "completo": completo, "detalle": None if completo else detalle}

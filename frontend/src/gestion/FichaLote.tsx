@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { FichaLoteResponse, TelemetriaNasa, TelemetriaNasaInfo, UserField } from '../types/api'
 import { fetchFichaLote, type RutaRegistro } from '../services/gestionClient'
-import { formatHumanDate, formatIdentificador, formatMonto, formatNumero, formatQq, formatSaldoKgHa } from '../utils/formatters'
+import { formatHumanDate, formatIdentificador, formatMonto, formatNumero, formatQq } from '../utils/formatters'
 import {
   ANALISIS_SUELO,
   CATEGORIAS_GASTO,
@@ -322,95 +322,60 @@ function TotalesGastos({ ficha }: { ficha: FichaLoteResponse }) {
   )
 }
 
-type Balance = FichaLoteResponse['balance_nutrientes']['campanas'][number]
-const COLUMNAS_BALANCE: ColumnaDatos<Balance>[] = [
+type CampanaNutrientes = FichaLoteResponse['balance_nutrientes']['campanas'][number]
+const COLUMNAS_NUTRIENTES: ColumnaDatos<CampanaNutrientes>[] = [
   {
     id: 'campana',
     titulo: 'Campaña',
     orden: (c) => c.fecha_inicio,
-    celda: (c) => (
-      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {nombreCultivo(c.cultivo)} · {formatHumanDate(c.fecha_inicio)}
-        {!c.fertilizacion_cargada && <Badge variant="suave">Sin fertilización cargada</Badge>}
-      </span>
-    ),
+    celda: (c) => `${nombreCultivo(c.cultivo)} · ${formatHumanDate(c.fecha_inicio)}`,
   },
   { id: 'rinde', titulo: 'Rinde', numerica: true, orden: (c) => c.rinde_kg_ha, celda: (c) => (c.rinde_kg_ha !== null ? formatQq(c.rinde_kg_ha) : '—') },
-  { id: 'n', titulo: 'Nitrógeno', numerica: true, orden: (c) => c.n_balance, celda: (c) => formatSaldoKgHa(c.n_balance) },
-  { id: 'p', titulo: 'Fósforo', numerica: true, orden: (c) => c.p_balance, celda: (c) => formatSaldoKgHa(c.p_balance) },
+  {
+    id: 'fertilizacion',
+    titulo: 'Fertilización',
+    celda: (c) => <Badge variant="suave">{c.fertilizacion_cargada ? 'Cargada' : 'Sin cargar'}</Badge>,
+  },
 ]
 
+/**
+ * El saldo de nitrógeno y fósforo no se muestra aunque la API lo devuelva: los coeficientes no están
+ * verificados, y sin las fertilizaciones cargadas el número dice que falta lo que no se sabe si se aplicó.
+ */
 function PestanaNutrientes({ ficha, onCargar }: { ficha: FichaLoteResponse; onCargar: (codigo: CodigoCarga) => void }) {
-  const b = ficha.balance_nutrientes
-  const hayCampanas = b.campanas.length > 0
+  const { campanas } = ficha.balance_nutrientes
+  const hayCampanas = campanas.length > 0
   return (
-    <>
-      <Seccion titulo="Balance de nitrógeno y fósforo">
-        {hayCampanas ? (
-          <>
-            <p className="text-sm">{b.explicacion}</p>
-            <Metricas>
-              <Metrica etiqueta="Saldo de nitrógeno" valor={formatSaldoKgHa(b.acumulado.n_balance)} />
-              <Metrica etiqueta="Saldo de fósforo" valor={formatSaldoKgHa(b.acumulado.p_balance)} />
-              <Metrica
-                etiqueta="Se llevaron las cosechas"
-                valor={`${formatNumero(Math.round(b.acumulado.n_exportado))} kg/ha`}
-                lectura="de nitrógeno"
-              />
-            </Metricas>
-          </>
-        ) : (
-          <EstadoVacio
-            Icono={Sprout}
-            accion={
-              <Button type="button" variant="secondary" size="sm" onClick={() => onCargar('rindes')}>
-                Ir a campañas
-              </Button>
-            }
-          >
-            {b.explicacion}
-          </EstadoVacio>
-        )}
-        {b.advertencias.map((a) => (
-          <Aviso key={a}>{a}</Aviso>
-        ))}
-      </Seccion>
-
-      {hayCampanas && (
-        <Seccion titulo="Por campaña">
-          <TablaDatos etiqueta="Balance por campaña" columnas={COLUMNAS_BALANCE} filas={b.campanas} idDe={(c) => c.campaign_id} />
-        </Seccion>
+    <Seccion
+      titulo="Rindes y fertilizaciones"
+      accion={
+        hayCampanas ? (
+          <Button type="button" variant="secondary" size="sm" onClick={() => onCargar('labores')}>
+            Cargar fertilización
+          </Button>
+        ) : undefined
+      }
+    >
+      {hayCampanas ? (
+        <>
+          <p className="text-sm">
+            Cargue las fertilizaciones de cada campaña: junto con el rinde, muestran qué se llevó la cosecha y qué se
+            repuso. Para decidir una dosis, use un análisis de suelo y consulte a su agrónomo.
+          </p>
+          <TablaDatos etiqueta="Rindes y fertilizaciones por campaña" columnas={COLUMNAS_NUTRIENTES} filas={campanas} idDe={(c) => c.campaign_id} />
+        </>
+      ) : (
+        <EstadoVacio
+          Icono={Sprout}
+          accion={
+            <Button type="button" variant="secondary" size="sm" onClick={() => onCargar('rindes')}>
+              Ir a campañas
+            </Button>
+          }
+        >
+          Todavía no hay campañas cosechadas con rinde. Cargue la cosecha y el rinde para verlas aquí.
+        </EstadoVacio>
       )}
-
-      {(b.campanas_excluidas.length > 0 || b.fuentes.length > 0) && (
-        <details className="text-sm">
-          <summary className="cursor-pointer font-medium text-earth-brown-dark">Ver detalle</summary>
-          <div className="mt-3 flex flex-col gap-4">
-            {b.campanas_excluidas.length > 0 && (
-              <div>
-                <p className="font-medium">Campañas que no entran al cálculo</p>
-                <ul className="list-disc pl-5">
-                  {b.campanas_excluidas.map((e) => (
-                    <li key={e.campaign_id}>
-                      {nombreCultivo(e.cultivo)}: {e.motivo}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {b.fuentes.length > 0 && (
-              <div>
-                <p className="font-medium">Fuentes de los valores de referencia</p>
-                <ul className="list-disc pl-5 text-xs text-muted-foreground">
-                  {b.fuentes.map((f) => (
-                    <li key={f}>{f}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </details>
-      )}
-    </>
+    </Seccion>
   )
 }
