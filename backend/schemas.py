@@ -243,6 +243,21 @@ class FieldResponse(BaseModel):
         return bool(value)
 
 
+class RelieveResponse(BaseModel):
+    """Forma del terreno del campo para la vista 3D. Con ``sin_datos`` solo llegan las advertencias."""
+
+    estado: Literal["disponible", "sin_datos"]
+    # Bordes exteriores de la grilla: [sur, oeste, norte, este]
+    limites: tuple[float, float, float, float] | None = None
+    filas: int | None = None
+    columnas: int | None = None
+    # Una altura por celda, de norte a sur y de oeste a este
+    alturas_m: list[float] = Field(default_factory=list)
+    # Diferencia entre el punto más alto y el más bajo dentro del contorno
+    desnivel_m: float | None = None
+    advertencias: list[str] = Field(default_factory=list)
+
+
 # ---------------------------------------------------------------------------
 # Campañas e Historial de Cultivos
 # ---------------------------------------------------------------------------

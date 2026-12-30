@@ -556,7 +556,7 @@ end $$;
 -- que saltea RLS. Sin políticas a propósito: anon/authenticated no pueden leer ni escribir.
 -- ---------------------------------------------------------------------------------------
 create table if not exists public.provider_cache (
-  espacio        text        not null,   -- 'suelo' | 'topografia' | 'nasa_elevacion' | 'nasa_hist' | 'suelo_grilla'
+  espacio        text        not null,   -- 'suelo' | 'topografia' | 'nasa_elevacion' | 'nasa_hist' | 'suelo_grilla' | 'relieve_campo'
   clave          text        not null,   -- clave_coordenada / clave_celda_power (providers/cache.py)
   valor          jsonb       not null,
   actualizado_en timestamptz not null default now(),
