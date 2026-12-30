@@ -29,6 +29,8 @@ export interface Encuadre {
   zoom: number
 }
 
+export type Capa = 'alturas' | 'agua'
+
 /** Píxeles que tapan los controles en cada lado de la vista. */
 export interface Margenes {
   izquierda: number
@@ -69,8 +71,8 @@ export class EscenaCampo {
   private readonly controles: OrbitControls
   private readonly proyeccion
   private readonly terreno: Mesh<PlaneGeometry, MeshBasicMaterial>
-  /** Colores por altura, encima de la foto. Comparte la forma del terreno. */
-  private readonly capaAlturas: Mesh<PlaneGeometry, MeshBasicMaterial>
+  /** Datos pintados encima de la foto. Comparten la forma del terreno. */
+  private readonly capas: Record<Capa, Mesh<PlaneGeometry, MeshBasicMaterial>>
   private readonly pared: Mesh<BufferGeometry, MeshBasicMaterial>
   private readonly borde: Line2
   private readonly contorno: PuntoLocal[]
@@ -136,11 +138,24 @@ export class EscenaCampo {
       new MeshBasicMaterial({ map: textura, alphaTest: 0.5, vertexColors: true, side: DoubleSide })
     )
 
-    this.capaAlturas = new Mesh(
-      geometria,
-      new MeshBasicMaterial({ transparent: true, opacity: 0, vertexColors: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
-    )
-    this.capaAlturas.visible = false
+    const crearCapa = (orden: number) => {
+      const capa = new Mesh(
+        geometria,
+        new MeshBasicMaterial({
+          transparent: true,
+          opacity: 0,
+          vertexColors: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -orden,
+          polygonOffsetUnits: -orden,
+        })
+      )
+      capa.renderOrder = orden
+      capa.visible = false
+      return capa
+    }
+    this.capas = { alturas: crearCapa(1), agua: crearCapa(2) }
 
     this.contorno = this.densificar(poligono.map(([lat, lon]) => this.proyeccion.aLocal(lat, lon)))
     this.geoContorno = this.contorno.map(([x, z]) => this.proyeccion.aGeo(x, z))
@@ -149,8 +164,8 @@ export class EscenaCampo {
     this.borde = new Line2(new LineGeometry(), new LineMaterial({ color: opciones.color, linewidth: 3.5 }))
     this.borde.geometry.setPositions([...this.contorno, this.contorno[0]].flatMap(([x, z]) => [x, 0, z]))
     // Sus vértices se mueven: los límites calculados con el terreno plano dejarían de valer.
-    for (const malla of [this.terreno, this.capaAlturas, this.pared, this.borde]) malla.frustumCulled = false
-    this.escena.add(this.terreno, this.capaAlturas, this.pared, this.borde)
+    for (const malla of [this.terreno, ...Object.values(this.capas), this.pared, this.borde]) malla.frustumCulled = false
+    this.escena.add(this.terreno, ...Object.values(this.capas), this.pared, this.borde)
 
     this.controles = new OrbitControls(this.camara, lienzo)
     this.controles.enabled = false
@@ -186,7 +201,8 @@ export class EscenaCampo {
     const hasta = this.vistaDelMapa(encuadre)
     const elevado = this.elevado
     this.animaciones.delete('relieve')
-    this.mostrarAlturas(false)
+    this.mostrarCapa('alturas', false)
+    this.mostrarCapa('agua', false)
     this.animaciones.delete('margenes')
     const corrimiento = this.corrimiento
     return this.animar('camara', DURACION_SALIDA_MS, (t) => {
@@ -222,12 +238,7 @@ export class EscenaCampo {
 
   /** `elementos` son los carteles del punto más bajo y el más alto: siguen al terreno al moverlo. */
   ponerMapaAlturas(mapa: MapaAlturas, elementos: { masBajo: HTMLElement; masAlto: HTMLElement }) {
-    const { material } = this.capaAlturas
-    material.map?.dispose()
-    material.map = new CanvasTexture(mapa.imagen)
-    material.map.colorSpace = SRGBColorSpace
-    material.map.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
-    material.needsUpdate = true
+    this.ponerCapa('alturas', mapa.imagen)
     this.marcas = (['masBajo', 'masAlto'] as const).map((cual) => {
       const [lat, lon] = mapa[cual]
       const [x, z] = this.proyeccion.aLocal(lat, lon)
@@ -236,13 +247,23 @@ export class EscenaCampo {
     this.pedirCuadro()
   }
 
-  mostrarAlturas(mostrar: boolean) {
-    const { material } = this.capaAlturas
+  ponerCapa(cual: Capa, imagen: HTMLCanvasElement) {
+    const { material } = this.capas[cual]
+    material.map?.dispose()
+    material.map = new CanvasTexture(imagen)
+    material.map.colorSpace = SRGBColorSpace
+    material.map.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
+    material.needsUpdate = true
+    this.pedirCuadro()
+  }
+
+  mostrarCapa(cual: Capa, mostrar: boolean) {
+    const { material } = this.capas[cual]
     if (!material.map) return
     const desde = material.opacity
-    void this.animar('alturas', DURACION_COLOR_MS, (t) => {
+    void this.animar(cual, DURACION_COLOR_MS, (t) => {
       material.opacity = mezclar(desde, mostrar ? 1 : 0, t)
-      this.capaAlturas.visible = material.opacity > 0
+      this.capas[cual].visible = material.opacity > 0
     })
   }
 
@@ -309,8 +330,10 @@ export class EscenaCampo {
     this.terreno.geometry.dispose()
     this.terreno.material.map?.dispose()
     this.terreno.material.dispose()
-    this.capaAlturas.material.map?.dispose()
-    this.capaAlturas.material.dispose()
+    for (const { material } of Object.values(this.capas)) {
+      material.map?.dispose()
+      material.dispose()
+    }
     this.pared.geometry.dispose()
     this.pared.material.dispose()
     this.borde.geometry.dispose()

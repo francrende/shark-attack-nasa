@@ -899,3 +899,29 @@ export interface RelieveCampo extends RelieveResponse {
   filas: number
   columnas: number
 }
+
+/** `GET /fields/{id}/agua`: agua en superficie que vio el satélite. Que no la haya visto no asegura que no se encharque. */
+export interface AguaCampoResponse {
+  estado: 'disponible' | 'sin_datos'
+  desde_anio: number | null
+  hasta_anio: number | null
+  /** Bordes exteriores de la grilla: [sur, oeste, norte, este]. */
+  limites: [number, number, number, number] | null
+  filas: number | null
+  columnas: number | null
+  /** Porcentaje de las imágenes con agua en cada celda, de norte a sur y de oeste a este. */
+  frecuencia_pct: number[]
+  /** Parte del campo donde se vio agua al menos una vez. */
+  superficie_pct: number | null
+  advertencias: string[]
+}
+
+/** Agua con su grilla: `estado === 'disponible'`. */
+export interface AguaCampo extends AguaCampoResponse {
+  desde_anio: number
+  hasta_anio: number
+  limites: [number, number, number, number]
+  filas: number
+  columnas: number
+  superficie_pct: number
+}

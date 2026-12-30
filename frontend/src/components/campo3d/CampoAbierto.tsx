@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { Map as MapaLeaflet } from 'leaflet'
-import { ArrowLeft, Box, Layers, Map as IconoMapa } from 'lucide-react'
+import { ArrowLeft, Box, ChevronDown, Droplets, Layers, Map as IconoMapa } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { fetchRelieve } from '../../services/fieldsClient'
-import type { RelieveCampo, RelieveResponse, UserField } from '../../types/api'
+import { fetchAguaCampo, fetchRelieve } from '../../services/fieldsClient'
+import type { AguaCampo, AguaCampoResponse, RelieveCampo, RelieveResponse, UserField } from '../../types/api'
 import { formatNumero } from '../../utils/formatters'
 import { Aviso } from '../Aviso'
+import { Desplegable } from '../Desplegable'
+import type { MapaAgua } from './agua'
 import type { MapaAlturas } from './alturas'
 import type { EscenaCampo } from './escena'
 import { limitesDe } from './proyeccion'
@@ -15,8 +17,8 @@ import { limitesDe } from './proyeccion'
 const ZOOM_MAXIMO = 17
 /** Con más aumento el terreno se deforma y deja de parecerse al campo. */
 const EXAGERACION_MAXIMA = 3
-/** Por debajo de esto, la diferencia puede ser error del dato y no forma del terreno. */
-const DESNIVEL_CONFIABLE_M = 1
+/** Con menos desnivel, dos fuentes de relieve distintas suelen no coincidir (prueba de Pergamino). */
+const DESNIVEL_CONFIABLE_M = 3
 const PASO_GIRO = 0.12
 const FUNDIDO_MS = 300
 const ANCHO_PANEL_AL_COSTADO = 640
@@ -42,6 +44,17 @@ interface Props {
 
 function esRelieveCompleto(r: RelieveResponse): r is RelieveCampo {
   return r.estado === 'disponible' && r.limites !== null && r.filas !== null && r.columnas !== null
+}
+
+function esAguaCompleta(a: AguaCampoResponse): a is AguaCampo {
+  return a.estado === 'disponible' && a.limites !== null && a.filas !== null && a.columnas !== null
+}
+
+function resumenAgua(agua: AguaCampo, enLoMasBajo: boolean): string {
+  const periodo = `Entre ${agua.desde_anio} y ${agua.hasta_anio}, el satélite`
+  if (agua.superficie_pct === 0) return `${periodo} no registró agua en este campo.`
+  const parte = agua.superficie_pct < 1 ? 'menos del 1 %' : `el ${Math.round(agua.superficie_pct)} %`
+  return `${periodo} vio agua en ${parte} del campo${enLoMasBajo ? ', sobre todo en la parte más baja' : ''}.`
 }
 
 const VISTAS = [
@@ -76,6 +89,11 @@ export function CampoAbierto({ mapa, campo, token, color, cerrando, vistaPrevia,
   const [exageracion, setExageracion] = useState(1)
   const [desdeArriba, setDesdeArriba] = useState(false)
   const [conAlturas, setConAlturas] = useState(false)
+  const [agua, setAgua] = useState<AguaCampoResponse | null>(null)
+  const [falloAgua, setFalloAgua] = useState(false)
+  const [conAgua, setConAgua] = useState(true)
+  const [mapaAgua, setMapaAgua] = useState<MapaAgua | null>(null)
+  const [conDetalle, setConDetalle] = useState(() => window.innerWidth >= ANCHO_PANEL_AL_COSTADO)
   const [mapaAlturas, setMapaAlturas] = useState<MapaAlturas | null>(null)
   const panel = useRef<HTMLElement>(null)
   const marcaBajo = useRef<HTMLDivElement>(null)
@@ -153,6 +171,14 @@ export function CampoAbierto({ mapa, campo, token, color, cerrando, vistaPrevia,
       .catch(() => {
         if (!control.signal.aborted) setFalloRelieve(true)
       })
+    fetchAguaCampo(token, campo.id, control.signal)
+      .then((datos) => {
+        setAgua(datos)
+        setFalloAgua(!esAguaCompleta(datos))
+      })
+      .catch(() => {
+        if (!control.signal.aborted) setFalloAgua(true)
+      })
     return () => control.abort()
   }, [token, campo.id, poligono, intento])
 
@@ -182,8 +208,27 @@ export function CampoAbierto({ mapa, campo, token, color, cerrando, vistaPrevia,
     }
   }, [visible, cerrando, terreno, poligono])
 
+  const aguaVista = agua && esAguaCompleta(agua) ? agua : null
+  useEffect(() => {
+    if (!visible || cerrando || (!aguaVista && !terreno)) return
+    let cancelado = false
+    void import('./agua').then(({ crearMapaAgua }) => {
+      if (cancelado || !escena.current) return
+      const mapaNuevo = crearMapaAgua(poligono, aguaVista, terreno)
+      escena.current.ponerCapa('agua', mapaNuevo.imagen)
+      setMapaAgua(mapaNuevo)
+    })
+    return () => {
+      cancelado = true
+    }
+  }, [visible, cerrando, aguaVista, terreno, poligono])
+
+  useEffect(() => {
+    if (mapaAgua && !cerrando) escena.current?.mostrarCapa('agua', conAgua)
+  }, [mapaAgua, conAgua, cerrando])
+
   // El terreno se corre para que el panel no lo tape: al costado en pantallas anchas, abajo en celular.
-  const hayPanel = visible && !cerrando && terreno !== null
+  const hayPanel = visible && !cerrando && (terreno !== null || aguaVista !== null)
   useEffect(() => {
     const elemento = panel.current
     const vista = contenedor.current
@@ -204,7 +249,7 @@ export function CampoAbierto({ mapa, campo, token, color, cerrando, vistaPrevia,
 
   const cambiarAlturas = (mostrar: boolean) => {
     setConAlturas(mostrar)
-    escena.current?.mostrarAlturas(mostrar)
+    escena.current?.mostrarCapa('alturas', mostrar)
   }
 
   const cambiarVista = (arriba: boolean) => {
@@ -253,6 +298,12 @@ export function CampoAbierto({ mapa, campo, token, color, cerrando, vistaPrevia,
     window.addEventListener('keydown', alTeclear)
     return () => window.removeEventListener('keydown', alTeclear)
   }, [onVolver])
+
+  const reintentar = () => {
+    setFalloRelieve(false)
+    setFalloAgua(false)
+    setIntento((n) => n + 1)
+  }
 
   const moverConTeclado = (e: KeyboardEvent) => {
     const actual = escena.current
@@ -322,43 +373,70 @@ export function CampoAbierto({ mapa, campo, token, color, cerrando, vistaPrevia,
         {enVista && falloRelieve && (
           <Aviso
             className="max-w-sm shadow-md"
-            onReintentar={() => {
-              setFalloRelieve(false)
-              setIntento((n) => n + 1)
-            }}
+            onReintentar={reintentar}
           >
             No fue posible obtener la forma del terreno. El campo se muestra plano.
           </Aviso>
         )}
       </div>
 
-      {enVista && terreno && (
+      {hayPanel && (
         <section
           ref={panel}
           aria-label="Relieve del campo"
           className="absolute bottom-24 left-3 flex w-72 max-w-[calc(100%-1.5rem)] flex-col gap-2 rounded-lg bg-popover p-3 text-sm shadow-md sm:left-4 lg:bottom-4"
         >
-          <div role="group" aria-label="Vista" className="flex gap-1 rounded-md bg-muted p-1">
-            {VISTAS.map(({ arriba, etiqueta, Icono }) => (
-              <button
-                key={etiqueta}
-                type="button"
-                aria-pressed={desdeArriba === arriba}
-                onClick={() => cambiarVista(arriba)}
-                className={cn(
-                  'flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-2 font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11',
-                  desdeArriba === arriba && 'bg-card font-semibold text-primary-dark shadow-sm'
-                )}
-              >
-                <Icono size={16} aria-hidden="true" />
-                {etiqueta}
-              </button>
-            ))}
+          {terreno && (
+            <div role="group" aria-label="Vista" className="flex gap-1 rounded-md bg-muted p-1">
+              {VISTAS.map(({ arriba, etiqueta, Icono }) => (
+                <button
+                  key={etiqueta}
+                  type="button"
+                  aria-pressed={desdeArriba === arriba}
+                  onClick={() => cambiarVista(arriba)}
+                  className={cn(
+                    'flex h-8 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-2 font-medium text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11',
+                    desdeArriba === arriba && 'bg-card font-semibold text-primary-dark shadow-sm'
+                  )}
+                >
+                  <Icono size={16} aria-hidden="true" />
+                  {etiqueta}
+                </button>
+              ))}
+            </div>
+          )}
+          <div role="group" aria-label="Datos sobre la foto" className="flex gap-2">
+            <BotonCapa activa={conAgua} disabled={!mapaAgua} onClick={() => setConAgua(!conAgua)}>
+              <Droplets aria-hidden="true" />
+              Agua
+            </BotonCapa>
+            <BotonCapa activa={conAlturas} disabled={!mapaAlturas} onClick={() => cambiarAlturas(!conAlturas)}>
+              <Layers aria-hidden="true" />
+              Alturas
+            </BotonCapa>
           </div>
-          <Button type="button" variant="outline" size="sm" className="pointer-coarse:h-11" onClick={() => cambiarAlturas(!conAlturas)} disabled={!mapaAlturas}>
-            <Layers aria-hidden="true" />
-            {conAlturas ? 'Ver la foto' : 'Ver las alturas'}
-          </Button>
+
+          {aguaVista && <p>{resumenAgua(aguaVista, mapaAgua?.enLoMasBajo ?? false)}</p>}
+          {falloAgua && (
+            <p className="text-muted-foreground">
+              No fue posible consultar el registro de agua.{' '}
+              <button type="button" onClick={reintentar} className="cursor-pointer font-medium text-foreground underline">
+                Reintentar
+              </button>
+            </p>
+          )}
+          {conAgua && mapaAgua && (
+            <ul className="flex flex-col gap-1 text-xs">
+              {mapaAgua.hayVariasVeces && <Referencia clase="bg-water-rain-darker">Se vio agua varias veces</Referencia>}
+              {aguaVista && aguaVista.superficie_pct > 0 && <Referencia clase="bg-water-rain">Se vio agua alguna vez</Referencia>}
+              {mapaAgua.hayParteBaja && (
+                <Referencia clase="bg-[repeating-linear-gradient(135deg,var(--color-water-rain-soft)_0_3px,var(--color-earth-brown)_3px_6px)]">
+                  Parte más baja: si se junta agua, sería acá
+                </Referencia>
+              )}
+            </ul>
+          )}
+
           {conAlturas && mapaAlturas && (
             <div>
               <div
@@ -375,40 +453,81 @@ export function CampoAbierto({ mapa, campo, token, color, cerrando, vistaPrevia,
               )}
             </div>
           )}
-          <p>
-            Desnivel del campo:{' '}
-            <strong className="font-semibold tabular-nums">{formatNumero(terreno.desnivel_m ?? 0)} m</strong>
-          </p>
-          {(terreno.desnivel_m ?? 0) < DESNIVEL_CONFIABLE_M && (
-            <p className="text-xs text-muted-foreground">El campo es casi plano: estas diferencias pueden no ser reales.</p>
-          )}
-          {!desdeArriba && <label className="flex flex-col text-muted-foreground">
-            <span className="tabular-nums">
-              {exageracion === 1 ? 'Relieve en tamaño real' : `Relieve aumentado ${formatNumero(exageracion)} veces`}
-            </span>
-            <input
-              type="range"
-              min={1}
-              max={EXAGERACION_MAXIMA}
-              step={0.5}
-              value={exageracion}
-              aria-label="Aumento del relieve"
-              aria-valuetext={`${formatNumero(exageracion)} veces`}
-              onChange={(e) => {
-                const valor = Number(e.target.value)
-                setExageracion(valor)
-                escena.current?.ponerExageracion(valor)
-              }}
-              className="h-6 w-full cursor-pointer accent-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11"
-            />
-          </label>}
-          {terreno.advertencias.map((texto) => (
-            <p key={texto} className="text-xs text-muted-foreground">
-              {texto}
-            </p>
-          ))}
+
+          <button
+            type="button"
+            aria-expanded={conDetalle}
+            onClick={() => setConDetalle(!conDetalle)}
+            className="flex cursor-pointer items-center justify-between rounded-sm text-left font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-9"
+          >
+            {terreno ? (
+              <span>
+                Desnivel del campo: <strong className="font-semibold tabular-nums">{formatNumero(terreno.desnivel_m ?? 0)} m</strong>
+              </span>
+            ) : (
+              'Cómo leer estos datos'
+            )}
+            <ChevronDown size={16} className={cn('transition-transform', conDetalle && 'rotate-180')} aria-hidden="true" />
+            <span className="sr-only">Ver detalle</span>
+          </button>
+          <Desplegable abierto={conDetalle}>
+            <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
+              {terreno && !desdeArriba && (
+                <label className="flex flex-col text-sm">
+                  <span className="tabular-nums">
+                    {exageracion === 1 ? 'Relieve en tamaño real' : `Relieve aumentado ${formatNumero(exageracion)} veces`}
+                  </span>
+                  <input
+                    type="range"
+                    min={1}
+                    max={EXAGERACION_MAXIMA}
+                    step={0.5}
+                    value={exageracion}
+                    aria-label="Aumento del relieve"
+                    aria-valuetext={`${formatNumero(exageracion)} veces`}
+                    onChange={(e) => {
+                      const valor = Number(e.target.value)
+                      setExageracion(valor)
+                      escena.current?.ponerExageracion(valor)
+                    }}
+                    className="h-6 w-full cursor-pointer accent-primary outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-11"
+                  />
+                </label>
+              )}
+              {aguaVista && <p>El satélite no ve charcos chicos o breves, ni el agua bajo el cultivo. Consulte al dueño o a un vecino.</p>}
+              {terreno && (terreno.desnivel_m ?? 0) < DESNIVEL_CONFIABLE_M && <p>Con tan poco desnivel, la forma del terreno es orientativa.</p>}
+              {terreno?.advertencias.map((texto) => (
+                <p key={texto}>{texto}</p>
+              ))}
+            </div>
+          </Desplegable>
         </section>
       )}
     </div>
+  )
+}
+
+function BotonCapa({ activa, disabled, onClick, children }: { activa: boolean; disabled: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-pressed={activa}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn('flex-1 pointer-coarse:h-11', activa && 'border-primary bg-primary-soft text-primary-dark hover:bg-primary-soft')}
+    >
+      {children}
+    </Button>
+  )
+}
+
+function Referencia({ clase, children }: { clase: string; children: ReactNode }) {
+  return (
+    <li className="flex items-center gap-2">
+      <span className={cn('size-3.5 shrink-0 rounded-sm border', clase)} aria-hidden="true" />
+      {children}
+    </li>
   )
 }
