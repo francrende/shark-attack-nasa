@@ -1,4 +1,5 @@
 import type {
+  AguaCampoResponse,
   CampaignCreateRequest,
   CampaignUpdateRequest,
   FieldCampaign,
@@ -99,6 +100,15 @@ export async function listUserFields(token: string): Promise<UserField[]> {
         : []
 
   return attachCachedPolygons(list)
+}
+
+/** Dónde vio agua el satélite en el campo. */
+export function fetchAguaCampo(token: string, fieldId: string, signal?: AbortSignal): Promise<AguaCampoResponse> {
+  return requestBackendJson<AguaCampoResponse>(
+    `/api/v1/fields/${encodeURIComponent(fieldId)}/agua`,
+    { method: 'GET', headers: { Authorization: `Bearer ${token}` }, signal },
+    'No fue posible consultar el registro de agua.'
+  )
 }
 
 /** Forma del terreno del campo, para dibujarlo en 3D. */

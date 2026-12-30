@@ -35,11 +35,11 @@ TABLA = "provider_cache"
 # Todo lo que no vence. `nasa_reciente` (TTL 6 h) queda solo en memoria.
 ESPACIOS_PERSISTIDOS: frozenset[str] = frozenset(
     # BACK-31: "nasa_mensual" (meses de años ya cerrados, no cambian)
-    {"suelo", "topografia", "nasa_elevacion", "nasa_hist", "suelo_grilla", "nasa_mensual", "relieve_campo"}
+    {"suelo", "topografia", "nasa_elevacion", "nasa_hist", "suelo_grilla", "nasa_mensual", "relieve_campo", "agua_campo"}
 )
 # BACK-26: el clima histórico por celda se lee bajo demanda, no al arrancar (15,8 MB).
-# El relieve también: solo hace falta al abrir la vista de ese campo.
-ESPACIOS_BAJO_DEMANDA: frozenset[str] = frozenset({"nasa_hist", "relieve_campo"})
+# El relieve y el agua del campo también: solo hacen falta al abrir la vista de ese campo.
+ESPACIOS_BAJO_DEMANDA: frozenset[str] = frozenset({"nasa_hist", "relieve_campo", "agua_campo"})
 ESPACIOS_PRECARGA: frozenset[str] = ESPACIOS_PERSISTIDOS - ESPACIOS_BAJO_DEMANDA
 TAM_LOTE_DIRECTO = 10  # filas grandes (nasa_hist): lotes chicos por request
 TAM_PAGINA = 1000  # máximo de filas por request de PostgREST

@@ -4,7 +4,9 @@ import numpy as np
 import pytest
 
 from providers.cache import CacheMemoria, configurar_cache, obtener_cache
+from providers import relieve
 from providers.relieve import (
+    INTENTOS,
     MAX_LADO,
     RelieveNoDisponible,
     _url_copernicus,
@@ -107,6 +109,27 @@ def test_usa_la_cache_y_la_renueva_si_cambia_el_contorno():
 def test_una_falla_no_se_guarda():
     assert obtener_relieve(CUADRADO, Lector(falla=True))["estado"] == "sin_datos"
     assert obtener_relieve(CUADRADO, Lector())["estado"] == "disponible"
+
+
+@pytest.mark.parametrize("cortes,llega", [(2, True), (INTENTOS, False)])
+def test_reintenta_una_descarga_cortada(monkeypatch, cortes, llega):
+    intentos = []
+
+    def leer_una_vez(*_):
+        intentos.append(1)
+        if len(intentos) <= cortes:
+            raise RelieveNoDisponible("descarga cortada")
+        return np.zeros((3, 3))
+
+    monkeypatch.setattr(relieve, "_leer_una_vez", leer_una_vez)
+    monkeypatch.setattr(relieve, "ESPERA_REINTENTO_S", 0)
+    if llega:
+        assert relieve.leer_recorte([], (0, 0, 1, 1), "float32", 0).shape == (3, 3)
+        assert len(intentos) == cortes + 1
+    else:
+        with pytest.raises(RelieveNoDisponible):
+            relieve.leer_recorte([], (0, 0, 1, 1), "float32", 0)
+        assert len(intentos) == INTENTOS
 
 
 def test_grilla_con_huecos_es_sin_datos():

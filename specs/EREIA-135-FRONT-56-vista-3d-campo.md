@@ -1,15 +1,15 @@
-# FRONT-56: Vista 3D del campo que nace del mapa, con zonas de encharcamiento
+# FRONT-56: Vista 3D del campo que nace del mapa, con el agua vista por satélite
 
 - **Issue:** EREIA-135 (Multica), sub-issue de EREIA-136
 - **Módulos:** FRONT | BACK
 - **Depende de:** —
-- **Relacionado:** ML-34 (EREIA-134), que podrá usar estas zonas para estimar el riesgo
+- **Relacionado:** ML-34 (EREIA-134), que podrá usar estos datos para estimar el riesgo
 
 > La spec dice qué hay que lograr y cómo verificarlo. No lleva estado: el estado vive en el issue.
 
 ## Objetivo
 
-Que el productor haga clic en un campo del mapa y entre en él: el mapa se acerca, el terreno se levanta en 3D y se ven las zonas donde podría juntarse agua. El sistema propone un aproximado y el productor, que conoce el lote, lo confirma o lo corrige.
+Que quien toma un campo que no conoce se dé una idea de cómo es: hace clic en el mapa, el terreno se levanta en 3D y ve qué partes son altas, cuáles son bajas y dónde se vio agua.
 
 ## Contexto
 
@@ -26,15 +26,21 @@ Que el productor haga clic en un campo del mapa y entre en él: el mapa se acerc
 
 - El 20 % más bajo del cuadrado reunió cerca de la mitad del agua observada.
 - El relieve **no** distingue qué lotes se encharcan: el 53 % de los cuadrados sin agua observada también tenía bajos de 1 m o más.
-- No se validó en el terreno ni en otras zonas. Por eso lo que calcula el sistema es una sugerencia, no un riesgo.
+- No se validó en el terreno ni en otras zonas. Por eso lo que calcula el sistema es una orientación, no un riesgo.
+
+Segunda medición, con el cálculo que usa la app (2.741 cuadrados, 157 con agua en alguna fuente):
+
+- El tercio más bajo reunió el 98 % del agua y el quinto más bajo, el 75 % (mediana).
+- El historial de agua (JRC) no había registrado nada en 4 de cada 10 cuadrados donde Sentinel-2 sí mostró agua.
+- Copernicus y SRTM coinciden bien en 89 % o más de los cuadrados con más de 3 m de desnivel, en 34 % de los de 1 a 3 m y en 4 % de los de menos de 1 m.
 
 **Decisiones tomadas:**
 
 1. **La vista nace del mapa.** No es una pestaña ni una página aparte: ocupa el lugar del mapa y el panel de planificación sigue al lado.
-2. **Lo que marca el productor manda.** Sus zonas nunca se pisan ni se mezclan con las sugeridas.
-3. **No hace falta exactitud.** Las zonas sugeridas se presentan siempre como aproximadas.
+2. **Es para quien no conoce el campo** (30/12/2026). No se le pide que confirme ni que dibuje zonas: eso pasa a ML-34 (EREIA-134), cuando sirva para calcular el riesgo.
+3. **Se separa lo visto de lo estimado** (30/12/2026). El agua que vio el satélite va pintada. La parte más baja va rayada, como posibilidad. Que no haya registro nunca se dice como "no se encharca".
 4. **Entra solo el clic sobre el campo en el mapa** (30/12/2026). Elegirlo en la lista de lotes lo selecciona como hasta ahora, sin animación.
-5. **Se entrega en dos partes** (30/12/2026). Primero la transición, el 3D, el relieve y el mapa de alturas, sin migración de base. Las zonas de encharcamiento van en otro PR.
+5. **Se entrega en dos partes** (30/12/2026). Primero la transición, el 3D, el relieve y el mapa de alturas, sin migración de base. El agua va en otro PR, también sin migración.
 6. **Las arboledas se quitan del relieve** (30/12/2026). Copernicus mide la copa de los árboles: en un lote de prueba inflaban el desnivel de 2,4 a 5,2 m. En la llanura se bajan los picos de menos de unos 200 m de ancho; en la sierra no se tocan. Una arboleda más ancha puede quedar.
 7. **`three` sin `@react-three/fiber`** (30/12/2026). Es una sola escena y así hay una dependencia menos.
 8. **Copernicus solo para esta vista.** `pendiente_terreno_pct` sigue saliendo de SRTM, porque el modelo se entrenó con ese dato.
@@ -43,22 +49,12 @@ Que el productor haga clic en un campo del mapa y entre en él: el mapa se acerc
 
 ### BACK
 
-- Archivos: `providers/relieve.py` (nuevo), `services/zonas_agua.py` (nuevo), `routers/fields.py`, `schemas.py`, `sql/schema.sql`, `sql/migraciones/`, `requirements.txt` (`rasterio`), tests.
+- Archivos: `providers/relieve.py` (nuevo), `providers/agua_superficie.py` (nuevo), `routers/fields.py`, `schemas.py`, `sql/schema.sql` (solo un comentario), `requirements.txt` (`rasterio`), tests.
 - Cambios:
-  1. `GET /api/v1/fields/{field_id}/relieve` → `RelieveResponse`:
-     - `estado`: `disponible` o `sin_datos`.
-     - `limites` (sur, oeste, norte, este), `filas`, `columnas` y `alturas_m`: grilla del campo más un margen de 60 m, de norte a sur y de oeste a este.
-     - `desnivel_m`: diferencia de altura dentro del contorno.
-     - `zonas_sugeridas`: hasta 5, cada una con `polygon` (`[lat, lon]`), `hectareas` y `agua_registrada` (bool).
-     - `advertencias`: textos en lenguaje de productor.
-  2. **Relieve:** recorte de Copernicus GLO-30 leído de forma remota, sin bajar el archivo entero. Se lee con 500 m de margen para el cálculo y se suaviza antes de usarlo.
-  3. **Zonas sugeridas:** celdas más bajas que el promedio de su entorno (500 m) y dentro del 20 % más bajo del campo. Punto de partida: al menos 0,3 m por debajo y 0,25 ha. Se recortan al contorno. Los umbrales son constantes con nombre.
-  4. **`agua_registrada`:** verdadero si JRC Global Surface Water (1984-2021) vio agua alguna vez en la zona. Si esa fuente falla, el relieve se devuelve igual y se avisa.
-  5. **Caché:** el resultado se guarda en `provider_cache`, con una clave que depende del contorno. Las fallas transitorias no se guardan.
-  6. **Zonas del productor:** columna `fields.zonas_encharcamiento jsonb`, que se edita con el `PATCH /fields/{field_id}` actual y vuelve en `FieldResponse`:
-     - Lista de `{ id, polygon, frecuencia }`, con `frecuencia` en `siempre` o `a_veces`. Máximo 20 zonas y 200 vértices por zona.
-     - `null` = todavía no lo revisó. `[]` = revisó y dice que no se encharca.
-  7. Guardar zonas no dispara el recálculo de suelo ni de topografía.
+  1. `GET /api/v1/fields/{field_id}/relieve` → `RelieveResponse`: `estado` (`disponible` o `sin_datos`), `limites` (sur, oeste, norte, este), `filas`, `columnas`, `alturas_m` (de norte a sur y de oeste a este), `desnivel_m` y `advertencias`. Sale de Copernicus GLO-30, sin arboledas y suavizado.
+  2. `GET /api/v1/fields/{field_id}/agua` → `AguaCampoResponse`: la misma forma de grilla, con `frecuencia_pct` (porcentaje de imágenes con agua en cada celda), `superficie_pct` (parte del campo donde se vio agua), `desde_anio` y `hasta_anio`. Sale de JRC Global Surface Water, 1984-2021.
+  3. **Caché:** cada resultado se guarda en `provider_cache`, con una clave que depende del contorno. Las fallas no se guardan.
+  4. Son dos endpoints separados para que la falla de una fuente no deje sin la otra.
 - La lectura de archivos corre fuera del hilo principal, con tiempo máximo. Las dos fuentes se inyectan para que los tests no usen la red.
 
 ### FRONT
@@ -83,22 +79,21 @@ Que el productor haga clic en un campo del mapa y entre en él: el mapa se acerc
 - Control de relieve aumentado, **de 1 a 3 veces como máximo** (30/12/2026): con más, el terreno se deforma y deja de parecerse al campo. Siempre rotulado ("Relieve aumentado 3 veces"), junto con el desnivel real.
 - **Mapa de alturas** (30/12/2026): vista desde arriba, con el norte arriba, colores de bajo a alto, curvas de nivel, sombreado, leyenda y carteles en el punto más bajo y el más alto. Los colores también se pueden ver en 3D.
   - Sin azul: en la app significa agua, y un bajo no siempre se encharca.
-  - Las curvas van cada 0,5 m o más. Con menos de 1 m de desnivel se avisa que la diferencia puede no ser real.
-- Las zonas van en azul agua. Las sugeridas, con borde punteado y transparentes; las del productor, con borde lleno. La diferencia también se dice con texto.
+  - Las curvas van cada 0,5 m o más.
 - El panel de planificación sigue a la derecha, o abajo en celular, y funciona igual que hoy.
 
-**3. Marcar las zonas**
+**3. El agua**
 
-- Con zonas sugeridas y sin revisar: "Por la forma del terreno, el agua podría juntarse acá. Usted conoce el lote: ¿es así?". Cada zona se puede **confirmar** o **descartar**, y se puede agregar otra.
-- Sin zonas sugeridas: "No vemos zonas bajas marcadas. Si alguna parte se encharca, márquela.", con la opción **"No se encharca"**.
-- Para dibujar o corregir, la cámara pasa a vista desde arriba. Se marcan puntos sobre el terreno, igual que al dibujar un campo, y se elige "Siempre que llueve fuerte" o "A veces".
-- Se guarda con un botón explícito. Si falla, lo dibujado no se pierde y se puede reintentar.
-- Una vez revisado, se ven solo las zonas del productor, con un botón para volver a ver las sugeridas.
-- Si cambia el contorno del campo y una zona queda afuera, se avisa. No se borra sola.
+- Al entrar se ve encendida y se puede apagar. Se combina con la foto y con las alturas.
+- **Azul:** dónde se vio agua, "alguna vez" o "varias veces" (al menos 1 de cada 10 imágenes).
+- **Rayado:** la quinta parte más baja, con el texto "Parte más baja: si se junta agua, sería acá". Solo con un desnivel de 0,5 a 15 m: con menos no se distingue un bajo y con más el agua escurre.
+- Una frase resume el dato: "Entre 1984 y 2021, el satélite vio agua en el 10 % del campo, sobre todo en la parte más baja".
+- Se aclara que el satélite no ve charcos chicos o breves, y se sugiere consultar al dueño o a un vecino.
+- Con menos de 3 m de desnivel se avisa que la forma del terreno es orientativa.
 
 **4. Cuando algo falta**
 
-- Sin relieve: el campo se muestra plano, con un aviso, y se pueden marcar zonas igual.
+- Sin relieve: el campo se muestra plano, con un aviso, y el agua se ve igual.
 - Sin 3D en el dispositivo: misma vista en plano, con las mismas funciones.
 - Campo sin contorno: se queda en el mapa y se ofrece dibujarlo.
 - `three` se carga solo al entrar a un campo; no suma peso al mapa inicial.
@@ -111,13 +106,11 @@ Que el productor haga clic en un campo del mapa y entre en él: el mapa se acerc
 - [ ] Recargar `#/campo/<id>` abre ese campo; un id ajeno o inexistente vuelve al mapa con un aviso.
 - [ ] El relieve no se puede aumentar más de 3 veces.
 - [ ] Desde arriba se distinguen las partes altas y bajas sin depender solo del color.
-- [ ] Ninguna zona sugerida se presenta como un hecho ni como un nivel de riesgo.
-- [ ] Confirmar, descartar, dibujar, corregir y borrar zonas funciona y se conserva al recargar.
-- [ ] "No se encharca" se guarda distinto de "sin revisar".
-- [ ] Las zonas guardadas no cambian si después cambian las sugeridas.
+- [ ] El agua vista y la parte más baja se distinguen, y la segunda nunca se presenta como un hecho ni como un nivel de riesgo.
+- [ ] Un campo sin agua registrada no dice que no se encharca.
 - [ ] Sin relieve, sin agua histórica o sin 3D, la vista sigue siendo usable.
-- [ ] El segundo pedido de relieve del mismo campo no llama a fuentes externas.
-- [ ] Un usuario no puede leer el relieve ni cambiar las zonas de un campo ajeno.
+- [ ] El segundo pedido de relieve o de agua del mismo campo no llama a fuentes externas.
+- [ ] Un usuario no puede leer el relieve ni el agua de un campo ajeno.
 - [ ] Usable a 360 px, con teclado para todo menos el dibujo libre, y con `prefers-reduced-motion`.
 - [ ] `schemas.py` y `frontend/src/types/api.ts` quedan en espejo.
 
@@ -128,18 +121,13 @@ cd backend && python -m pytest -q
 cd frontend && npm run build && npm run lint
 ```
 
-- Tests del back con grillas armadas a mano: un pozo conocido da una zona, un plano no da ninguna y un campo inclinado no da falsos bajos.
-- Aplicar la migración a mano en el SQL Editor de Supabase **antes** de desplegar el backend. La base hosteada es la de producción: usar un lote de prueba y borrar lo cargado.
+- Tests del back con grillas armadas a mano, sin red. Contra las fuentes reales: `python -m providers.check_relieve_live`.
 - En Render: confirmar que `rasterio` se instala y medir memoria y tiempo del primer pedido.
 - En el navegador: entrar y salir de un campo en escritorio y en un celular real de gama media.
-- Con un productor o un lote conocido: comparar las zonas sugeridas con las reales.
+- Con un productor o un lote conocido: comparar el agua vista y la parte más baja con lo que pasa en el lote.
 
 ## Fuera de alcance
 
-- Usar las zonas en la recomendación o en el riesgo del cultivo (ML-34, EREIA-134).
+- Que el productor marque dónde se encharca, y usar esos datos en el riesgo del cultivo (ML-34, EREIA-134).
 - Simular hasta dónde llega el agua con una lluvia dada: estos datos no lo sostienen.
 - Agua reciente por radar o Sentinel-2, dirección del escurrimiento, vigor del cultivo, y relieve de dron o cosechadora.
-
-## Preguntas abiertas
-
-- ¿Alcanza con "Siempre que llueve fuerte" y "A veces", o hace falta decir cuántos días queda el agua?

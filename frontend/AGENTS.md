@@ -106,6 +106,7 @@ Español formal, sin voseo ("Seleccione", no "Tocá"). Frases de 20 palabras o m
   - `three` se importa solo desde `campo3d/escena.ts`, que se descarga al abrir un campo. No lo importes desde otro lado: pesaría en la carga del mapa.
   - El 3D arranca calcado sobre el mapa. Por eso usa su misma proyección, la misma imagen (`URL_IMAGEN_SATELITAL`) y materiales sin luces.
   - El relieve se aumenta 3 veces como máximo: con más, el campo se deforma. Las alturas se leen con colores y curvas de nivel (`campo3d/alturas.ts`), sin azul, porque un bajo no siempre junta agua.
+  - El agua va en azul solo donde el satélite la vio. La parte más baja va rayada y se dice como posibilidad. Nunca escribas que un campo "no se encharca": el satélite no ve charcos chicos ni breves.
   - Con un campo abierto, la cámara del mapa la maneja `CampoAbierto`; `MapCameraController` queda en pausa.
 - **Modo demo:** no llama a `PATCH /auth/me/provinces` y guarda la selección en memoria.
 - **Polling de `reintento_en_curso`:** se consulta `GET /fields/{id}` cada 30 s solo mientras sea `true`.
