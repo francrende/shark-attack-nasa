@@ -20,7 +20,9 @@ from providers.enso import fase_enso
 from providers.features import InsumosML, construir_insumos_ml
 from providers.nasa_power import NasaPowerUnavailable
 from providers.nasa_telemetry import ANALOGOS_START
+from providers.precios_granos import precios_de_hoy
 from schemas import Campana, SimulateRequest
+from services.margen_service import agregar_margen
 
 ConstructorInsumos = Callable[..., Awaitable[InsumosML]]
 
@@ -164,4 +166,6 @@ async def simular(
     departamento_codigo = campo.get("departamento_codigo") if campo is not None else None
     # El ensemble del modelo es CPU y síncrono: en un hilo aparte, para que el servidor siga
     # atendiendo otros pedidos (login, campos) mientras calcula. Idea de BACK-7 de Dolfina.
-    return await run_in_threadpool(armar_respuesta, insumos, request, departamento_codigo)
+    respuesta = await run_in_threadpool(armar_respuesta, insumos, request, departamento_codigo)
+    agregar_margen(respuesta, request.campana, today, precios_de_hoy(today))
+    return respuesta

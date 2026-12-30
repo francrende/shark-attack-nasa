@@ -11,6 +11,7 @@ import type {
   FaseEnso,
   RankingCultivoItem,
   RecomendacionPrincipal,
+  TipoPrecio,
 } from '../types/api'
 import { formatQq, formatRangoQq, humanizeAgronomicWarnings } from '../utils/formatters'
 import {
@@ -21,6 +22,7 @@ import {
 import { Aviso } from './Aviso'
 import { BotonDetalle } from './BotonDetalle'
 import { Desplegable } from './Desplegable'
+import { MargenCultivos } from './MargenCultivos'
 import { Medidor } from './Medidor'
 import { RiesgoBadge } from './RiesgoBadge'
 import { RiesgoRindeResumen } from './RiesgoRindeResumen'
@@ -43,6 +45,10 @@ interface RecommendationPanelProps {
   /** Ganador de cada enfoque (resistir el clima, equilibrio, cuidar el suelo). */
   analisisObjetivos?: readonly AnalisisObjetivo[]
   resumenObjetivos?: string
+  /** Precio con el que se comparan los márgenes de todos los cultivos. */
+  precioParaComparar?: TipoPrecio | null
+  /** Lote al que pertenece el alquiler que carga el productor. */
+  lote?: string
 }
 
 function getCultivoDisplayName(idOrRaw: string): string {
@@ -189,6 +195,8 @@ export function RecommendationPanel({
   departamento,
   analisisObjetivos = [],
   resumenObjetivos,
+  precioParaComparar = null,
+  lote = '',
 }: RecommendationPanelProps) {
   const [abierto, setAbierto] = useState<string | null>(null)
   const [verTodos, setVerTodos] = useState(false)
@@ -216,6 +224,10 @@ export function RecommendationPanel({
 
   const visibles = verTodos ? sembrables : sembrables.slice(0, CULTIVOS_A_LA_VISTA)
   const avisos = humanizeAgronomicWarnings([advertencias])
+  // Un resultado guardado antes de que existiera el margen no lo trae: la sección no aparece.
+  const conMargen = sembrables.flatMap((item) =>
+    item.margen ? [{ cultivo: item.cultivo, nombre: getCultivoDisplayName(item.cultivo), margen: item.margen }] : []
+  )
 
   return (
     <>
@@ -274,6 +286,10 @@ export function RecommendationPanel({
           </div>
         )}
       </Seccion>
+
+      {conMargen.length > 0 && (
+        <MargenCultivos key={lote} cultivos={conMargen} precioParaComparar={precioParaComparar} lote={lote} />
+      )}
 
       {analisisObjetivos.length > 0 && <SegunPrioridad analisis={analisisObjetivos} resumen={resumenObjetivos} />}
     </>

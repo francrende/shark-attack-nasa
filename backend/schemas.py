@@ -673,6 +673,41 @@ class RindeKgHaOut(BaseModel):
     motivo_sin_dato: str | None = None
 
 
+class PrecioGranoOut(BaseModel):
+    usd_t: float
+    fecha: date
+    fuente: Literal["sio", "informe"]
+    puerto: str | None = Field(default=None, description="Solo en el precio de hoy.")
+    entrega: str | None = Field(default=None, description="Mes de la cosecha (AAAA-MM), solo en el precio a cosecha.")
+
+
+class MargenConPrecioOut(BaseModel):
+    """Margen bruto en USD/ha con un precio, redondeado a 5. No incluye alquiler."""
+
+    precio: PrecioGranoOut
+    esperado_usd_ha: float
+    anio_malo_usd_ha: float | None = None
+    anio_bueno_usd_ha: float | None = None
+    precio_soja_usd_t: float | None = Field(default=None, description="Para pasar el alquiler a dólares.")
+
+
+class MargenOut(BaseModel):
+    """Margen bruto estimado del cultivo. Sin dato, ``motivo_sin_dato`` dice por qué."""
+
+    a_cosecha: MargenConPrecioOut | None = None
+    hoy: MargenConPrecioOut | None = None
+    alquiler_referencia_qq_soja_ha: float | None = Field(
+        default=None, description="Alquiler de referencia de la región, en quintales de soja por hectárea y por año."
+    )
+    alquiler_proporcion: float = Field(default=1.0, description="Parte del alquiler anual que paga este cultivo.")
+    comercializacion_usd_t: float | None = Field(default=None, description="Cosecha, flete y venta, por tonelada.")
+    gastos_directos_usd_ha: float | None = Field(default=None, description="Labores e insumos.")
+    costos_region: str | None = None
+    costos_edicion: str | None = Field(default=None, description="Edición del informe de costos (AAAA-MM).")
+    motivo_sin_dato: str | None = None
+    advertencias: list[str] = Field(default_factory=list)
+
+
 class CamposDistribucionPredictiva(BaseModel):
     """ML-16: distribución predictiva con el error real del modelo (CONTEXT §4.8). Todo opcional."""
 
@@ -767,6 +802,7 @@ class ItemRanking(CamposDistribucionPredictiva):
     score_hidroclimatico_p10: float | None = None
     anios_desfavorables: int | None = None
     anios_evaluados: int | None = None
+    margen: MargenOut | None = None
 
 
 class ValidacionLocal(BaseModel):
@@ -817,6 +853,10 @@ class SimulateResponse(BaseModel):
         default="", description="Qué se gana y qué se resigna con cada enfoque, en lenguaje de productor."
     )
     ranking_cultivos: list[ItemRanking]
+    precio_para_comparar: Literal["a_cosecha", "hoy"] | None = Field(
+        default=None,
+        description="Precio con el que se comparan los márgenes: el mismo tipo para todos los cultivos.",
+    )
     validacion_local_requerida: ValidacionLocal
     cobertura_12_meses: Cobertura12Meses
     comparacion_estrategias: list[EstrategiaRotacion]
@@ -948,6 +988,9 @@ class SeguimientoResponse(BaseModel):
     )
     calculado_el: date
     advertencias: list[str] = Field(default_factory=list)
+    precio_hoy: PrecioGranoOut | None = Field(
+        default=None, description="Precio actual del cultivo sembrado. None si la campaña ya se cerró o no hay precio."
+    )
 
 
 # ---------------------------------------------------------------------------

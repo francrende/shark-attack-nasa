@@ -351,6 +351,13 @@ from pathlib import Path as _Path  # noqa: E402
 RUTA_GOLDEN_BACK24 = _Path(__file__).parent / "data" / "simulate_golden_back24.json"
 
 
+def _sin_margen(data: dict) -> dict:
+    """La respuesta sin el margen: sus números cambian con cada edición del informe de costos."""
+    data = {k: v for k, v in data.items() if k != "precio_para_comparar"}
+    data["ranking_cultivos"] = [{k: v for k, v in i.items() if k != "margen"} for i in data["ranking_cultivos"]]
+    return data
+
+
 def _simular_con_providers_mockeados(body, **kw_construir):
     async def construir(lat, lon, **kw):
         async with httpx.AsyncClient(transport=httpx.MockTransport(_handler([]))) as client:
@@ -374,7 +381,7 @@ def test_regresion_ensemble_back24():
     """
     r = _simular_con_providers_mockeados(BODY)
     assert r.status_code == 200, r.text
-    data = r.json()
+    data = _sin_margen(r.json())
     if _os.environ.get("GENERAR_GOLDEN_BACK24") == "1":
         RUTA_GOLDEN_BACK24.parent.mkdir(exist_ok=True)
         RUTA_GOLDEN_BACK24.write_text(_json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True), encoding="utf-8")
@@ -456,7 +463,7 @@ def test_field_id_con_datos_reales_no_llama_isric_ni_srtm_y_da_lo_mismo():
     assert "suelo" not in registro and "srtm" not in registro
     assert store.actualizaciones == []
     golden = _json.loads(RUTA_GOLDEN_BACK24.read_text(encoding="utf-8"))
-    assert r.json() == golden  # mismo ranking, P10/P90 y años análogos que sin field_id
+    assert _sin_margen(r.json()) == golden  # mismo ranking, P10/P90 y años análogos que sin field_id
 
 
 def test_field_id_con_suelo_aproximado_busca_isric_y_persiste():
@@ -595,3 +602,43 @@ def test_campo_viejo_sin_departamento_lo_calcula_y_lo_guarda():
     assert r.status_code == 200, r.text
     assert r.json()["departamento_referencia"]["nombre"] == "Pergamino"
     assert [a["departamento_nombre"] for a in store.actualizaciones if "departamento_nombre" in a] == ["Pergamino"]
+
+
+# ---------- Margen bruto por cultivo ----------
+
+from providers.cache import obtener_cache  # noqa: E402
+from providers.precios_granos import ESPACIO_PRECIOS  # noqa: E402
+
+PRECIOS_HOY = {"maiz": 180.0, "sorgo": 184.0, "girasol": 398.0, "soja": 353.0, "trigo": 204.5, "cebada": 179.5}
+
+
+def _guardar_precios(fecha: date = HOY, **precios: float) -> None:
+    for grano, usd_t in precios.items():
+        valor = {"usd_t": usd_t, "fecha": fecha.isoformat(), "puerto": "Rosario Norte", "jornadas": 5}
+        obtener_cache().set(ESPACIO_PRECIOS, grano, valor)
+
+
+def test_cada_cultivo_trae_el_margen_con_los_dos_precios():
+    _guardar_precios(**PRECIOS_HOY)
+    data = _simular_con_providers_mockeados(BODY).json()
+    assert data["precio_para_comparar"] == "a_cosecha"
+    maiz = next(i for i in data["ranking_cultivos"] if i["cultivo"] == "maiz_tardio")["margen"]
+    assert maiz["costos_region"] == "Núcleo Sur"  # el lote está en Pergamino
+    assert maiz["a_cosecha"]["precio"]["fuente"] == "informe"
+    assert maiz["a_cosecha"]["precio"]["entrega"] == "2027-04"
+    assert maiz["hoy"]["precio"] == {
+        "usd_t": 180.0, "fecha": HOY.isoformat(), "fuente": "sio", "puerto": "Rosario Norte", "entrega": None,
+    }
+    for m in (maiz["a_cosecha"], maiz["hoy"]):
+        assert m["anio_malo_usd_ha"] < m["esperado_usd_ha"] < m["anio_bueno_usd_ha"]
+    assert maiz["hoy"]["esperado_usd_ha"] < maiz["a_cosecha"]["esperado_usd_ha"]  # 180 contra 205,5 USD/t
+    assert maiz["alquiler_referencia_qq_soja_ha"] == 16.0 and maiz["hoy"]["precio_soja_usd_t"] == 353.0
+
+
+def test_sin_precios_guardados_responde_igual_con_el_precio_a_cosecha():
+    r = _simular_con_providers_mockeados(BODY)
+    assert r.status_code == 200, r.text
+    margenes = [i["margen"] for i in r.json()["ranking_cultivos"]]
+    assert all(m["hoy"] is None for m in margenes)
+    assert any(m["a_cosecha"] for m in margenes)
+    assert r.json()["precio_para_comparar"] == "a_cosecha"
