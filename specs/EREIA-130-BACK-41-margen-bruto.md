@@ -171,6 +171,7 @@ class MargenOut(BaseModel):
      - Al lado se ve el equivalente en dólares por hectárea.
      - El valor se guarda en el navegador, por lote. No se guarda en la base.
      - Sin referencia para la región, el campo arranca vacío y el margen alquilado no se muestra hasta que se complete.
+     - En trigo, cebada y soja de segunda aclara qué parte del alquiler se cuenta: "Incluye el 40 % del alquiler anual. Si no siembra soja de segunda, el trigo paga todo".
   5. Debajo va la procedencia: "Precio a cosecha del 29 dic. · Costos de septiembre de 2026, Núcleo Norte".
   6. Sin margen, dice "Sin datos suficientes" y el motivo. Nunca 0 ni un guion solo.
   7. Un margen negativo se lee sin depender del color: "Pérdida estimada de 40 USD/ha".
@@ -207,6 +208,7 @@ class MargenOut(BaseModel):
 - [ ] Con los quintales y el precio de soja del informe, el alquiler calculado coincide con el publicado, con hasta 1 USD/ha de diferencia.
 - [ ] Al cambiar los quintales, el margen de todos los cultivos se actualiza sin una consulta nueva, y "Volver a la referencia" recupera el valor de la región.
 - [ ] El valor ingresado en un lote no aparece en otro.
+- [ ] En campo alquilado, trigo, cebada y soja de segunda dicen qué parte del alquiler incluyen.
 - [ ] Ningún texto fuera del detalle contiene siglas de fuentes.
 
 ## Cómo verificar
@@ -228,14 +230,18 @@ En el navegador, en modo demo: planificar un lote, revisar que cada cultivo mues
 - **Enfoque de mayor margen y secuencias a 3 años:** ML-28 (EREIA-17).
 - **Descargar el informe automáticamente:** se evalúa cuando haya otra edición para probar la lectura.
 
+## Decisiones tomadas
+
+Acordadas por el equipo el 30/12/2026.
+
+1. **Precio:** a cosecha como principal al planificar, y el de hoy como referencia. En las campañas activas se muestra el de hoy.
+2. **Puerto del precio de hoy:** Rosario Norte y, si no hay 5 jornadas, el puerto con más operaciones. En los 30 días previos, cebada tuvo 1 jornada en Rosario Norte y 15 en Bahía Blanca. Girasol opera poco: 3 jornadas en Quequén.
+3. **Campo propio o alquilado:** a elección del productor, arrancando en campo propio. En campo alquilado puede poner lo que paga.
+4. **Alquiler en trigo y cebada:** se usa el reparto del informe con la soja de segunda y se aclara en pantalla, porque sin soja de segunda el cultivo de invierno paga todo.
+5. **Maíz temprano y tardío:** el mismo costo, con un aviso.
+6. **Cultivos sin margen** (vicia y avena de cobertura, camelina y los que no tienen datos en la zona): "Sin datos suficientes" y el motivo.
+
 ## Preguntas abiertas
 
-Cada una trae la propuesta con la que está escrita la spec. Hay que cerrarlas con el equipo antes de programar.
-
-1. **¿Precio a cosecha como principal al planificar, y el de hoy como referencia y en las campañas activas?** Propuesta: sí. Depende de la respuesta de A3 para soja, maíz y trigo.
-2. **¿De qué puerto se toma el precio de hoy?** Propuesta: Rosario Norte y, si no hay 5 jornadas, el puerto con más operaciones. En los últimos 30 días, cebada tuvo 1 jornada en Rosario Norte y 15 en Bahía Blanca. Girasol opera poco: 3 jornadas en Quequén.
-3. **¿Campo propio, alquilado o a elección?** Propuesta: a elección del productor, arrancando en campo propio. En campo alquilado puede poner lo que paga.
-4. **¿Cuánto alquiler paga el trigo o la cebada?** El informe les carga el 40 % (60 % en el sudoeste y 70 % para trigo en el sudeste de Buenos Aires) y el resto a la soja de segunda. Propuesta: usar ese reparto y aclararlo, porque sin soja de segunda el cultivo de invierno paga todo.
-5. **¿El mismo costo para maíz temprano y tardío?** Propuesta: sí, con un aviso.
-6. **¿Qué se muestra en los cultivos sin margen?** Son vicia y avena de cobertura (no se cosechan), camelina (sin rinde ni costos) y los que no tienen datos en la zona. Propuesta: "Sin datos suficientes" y el motivo.
-7. **¿Quién revisa la región de cada departamento?** Falta encontrar a alguien con conocimiento agronómico. Propuesta: armar la asignación a partir del mapa de la metodología del informe y pedirle solo la revisión de los límites.
+- **¿Quién revisa la región de cada departamento?** Falta encontrar a alguien con conocimiento agronómico. La asignación se arma a partir del mapa de la metodología del informe, y esa persona revisa los límites antes de mergear los costos.
+- **¿A3 autoriza a mostrar sus precios?** La consulta está enviada. Hasta que conteste, A3 queda apagado y el resto se puede programar igual.
