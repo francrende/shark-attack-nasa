@@ -1,7 +1,9 @@
 """Cliente de conexión a Supabase para el backend FastAPI."""
 
+import httpx
 from fastapi import HTTPException, status
 from supabase import Client, ClientOptions, create_client
+from supabase_auth.errors import AuthApiError
 
 try:
     from backend.config import get_settings
@@ -36,6 +38,25 @@ def get_admin_supabase_client() -> Client | None:
     if not url or not clave:
         return None
     return create_client(url, clave)
+
+
+def cambiar_password(access_token: str, password: str) -> None:
+    """Cambia la contraseña con el token del usuario, que conserva abierta la sesión en uso.
+
+    Va por HTTP porque ``update_user`` de supabase-py exige también el refresh token.
+    """
+    url, key = _ensure_supabase_configured()
+    r = httpx.put(
+        f"{url.rstrip('/')}/auth/v1/user",
+        headers={"apikey": key, "Authorization": f"Bearer {access_token}"},
+        json={"password": password},
+        timeout=15.0,
+    )
+    if r.status_code >= 500:
+        r.raise_for_status()
+    if r.is_error:
+        cuerpo = r.json()
+        raise AuthApiError(str(cuerpo.get("msg") or "error de autenticación"), r.status_code, cuerpo.get("error_code"))
 
 
 def get_authenticated_supabase_client(access_token: str) -> Client:

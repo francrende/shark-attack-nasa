@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest import mock
 from unittest.mock import patch
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from supabase_auth.errors import AuthApiError
 
 from main import app
+from providers import supabase_client
 from routers.auth import AuthenticatedUser, get_current_user
 
 USER_ID = "22222222-2222-2222-2222-222222222222"
@@ -90,14 +93,20 @@ def admin() -> _AdminAuth:
 
 
 @pytest.fixture
-def client(db, admin):
+def cambio_password() -> mock.Mock:
+    return mock.Mock()
+
+
+@pytest.fixture
+def client(db, admin, cambio_password):
     app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
         id=USER_ID, email="productor@ejemplo.com", nombre="Ana", access_token="token-de-prueba"
     )
-    cliente_admin = SimpleNamespace(auth=SimpleNamespace(admin=admin))
+    cliente_admin = SimpleNamespace(auth=SimpleNamespace(admin=admin), table=_ClienteUsuario(db).table)
     with (
         patch("routers.auth.get_authenticated_supabase_client", lambda _t: _ClienteUsuario(db)),
         patch("routers.auth.get_admin_supabase_client", lambda: cliente_admin),
+        patch("routers.auth.cambiar_password", cambio_password),
     ):
         yield TestClient(app)
     app.dependency_overrides.pop(get_current_user, None)
@@ -125,10 +134,11 @@ def test_cambiar_email_lo_confirma_sin_mail_y_actualiza_perfil(client, db, admin
     assert atributos == {"email": "nuevo@ejemplo.com", "email_confirm": True}
 
 
-def test_cambiar_password_no_toca_profiles(client, db, admin):
+def test_cambiar_password_usa_el_token_del_usuario(client, db, admin, cambio_password):
     r = client.patch(URL, json={"password": "secreta123"})
     assert r.status_code == 200, r.text
-    assert admin.llamadas == [(USER_ID, {"password": "secreta123"})]
+    cambio_password.assert_called_once_with("token-de-prueba", "secreta123")
+    assert admin.llamadas == []  # la API admin cerraría la sesión abierta
     assert db["profiles"][0]["nombre"] == "Ana"
     assert "password" not in db["profiles"][0]
 
@@ -180,11 +190,46 @@ def test_email_en_uso_responde_409_y_no_toca_profiles(client, db, admin):
     assert db["profiles"][0]["nombre"] == "Ana"
 
 
-def test_password_debil_segun_supabase_responde_422(client, admin):
-    admin.error = AuthApiError("Password is known to be weak", 422, "weak_password")
-    r = client.patch(URL, json={"password": "123456"})
+def test_email_de_otro_perfil_responde_409_sin_cambiar_nada(client, db, admin, cambio_password):
+    db["profiles"].append({"id": "otro", "email": "otro@ejemplo.com", "nombre": "Otro"})
+    r = client.patch(URL, json={"email": "Otro@ejemplo.com", "password": "secreta123"})
+    assert r.status_code == 409
+    assert admin.llamadas == [] and not cambio_password.called
+
+
+@pytest.mark.parametrize("codigo,texto", [("weak_password", "débil"), ("same_password", "distinta")])
+def test_password_rechazada_responde_422_y_no_cambia_nada(client, db, admin, cambio_password, codigo, texto):
+    cambio_password.side_effect = AuthApiError("rejected", 422, codigo)
+    r = client.patch(URL, json={"password": "123456", "nombre": "Ana B"})
     assert r.status_code == 422
-    assert "débil" in r.json()["detail"]
+    assert texto in r.json()["detail"]
+    assert admin.llamadas == [] and db["profiles"][0]["nombre"] == "Ana"
+
+
+def test_cambiar_password_traduce_los_errores_de_supabase(monkeypatch):
+    monkeypatch.setattr(supabase_client, "_ensure_supabase_configured", lambda: ("https://x.test/", "clave"))
+    pedidos = []
+
+    def responder(status, cuerpo):
+        def put(url, **kw):
+            pedidos.append((url, kw))
+            return httpx.Response(status, json=cuerpo, request=httpx.Request("PUT", url))
+        return put
+
+    monkeypatch.setattr(supabase_client.httpx, "put", responder(200, {}))
+    supabase_client.cambiar_password("tok", "secreta123")
+    url, kw = pedidos[0]
+    assert url == "https://x.test/auth/v1/user"
+    assert kw["headers"] == {"apikey": "clave", "Authorization": "Bearer tok"} and kw["json"] == {"password": "secreta123"}
+
+    monkeypatch.setattr(supabase_client.httpx, "put", responder(422, {"error_code": "same_password", "msg": "x"}))
+    with pytest.raises(AuthApiError) as exc:
+        supabase_client.cambiar_password("tok", "secreta123")
+    assert exc.value.code == "same_password"
+
+    monkeypatch.setattr(supabase_client.httpx, "put", responder(500, {}))
+    with pytest.raises(httpx.HTTPStatusError):
+        supabase_client.cambiar_password("tok", "secreta123")
 
 
 def test_sin_secret_key_el_nombre_igual_se_guarda(client, db):
@@ -194,7 +239,7 @@ def test_sin_secret_key_el_nombre_igual_se_guarda(client, db):
     assert db["profiles"][0]["nombre"] == "Ana B"
 
 
-def test_sin_secret_key_email_y_password_responden_503(client, db):
+def test_sin_secret_key_el_email_responde_503(client, db):
     with patch("routers.auth.get_admin_supabase_client", lambda: None):
         r = client.patch(URL, json={"email": "nuevo@ejemplo.com"})
     assert r.status_code == 503

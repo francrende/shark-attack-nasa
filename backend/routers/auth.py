@@ -11,6 +11,7 @@ from supabase_auth.errors import AuthApiError
 try:
     from backend.config import get_settings
     from backend.providers.supabase_client import (
+        cambiar_password,
         get_admin_supabase_client,
         get_authenticated_supabase_client,
         get_supabase_client,
@@ -26,6 +27,7 @@ try:
 except ImportError:
     from config import get_settings
     from providers.supabase_client import (
+        cambiar_password,
         get_admin_supabase_client,
         get_authenticated_supabase_client,
         get_supabase_client,
@@ -265,6 +267,7 @@ def update_my_provinces(
 
 # Códigos de GoTrue que tienen una respuesta HTTP propia; el resto cae en 400.
 _ERRORES_AUTH_EMAIL_EN_USO = {"email_exists", "user_already_exists"}
+MSG_CORREO_EN_USO = "Ese correo electrónico ya está registrado en otra cuenta."
 
 
 def _http_desde_error_auth(exc: AuthApiError) -> HTTPException:
@@ -272,7 +275,7 @@ def _http_desde_error_auth(exc: AuthApiError) -> HTTPException:
     if codigo in _ERRORES_AUTH_EMAIL_EN_USO:
         return HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Ese correo electrónico ya está registrado en otra cuenta.",
+            detail=MSG_CORREO_EN_USO,
         )
     if codigo == "same_password":
         return HTTPException(
@@ -295,35 +298,44 @@ def _es_cuenta_demo(email: str | None) -> bool:
     return bool(demo) and (email or "").strip().casefold() == demo
 
 
-def _actualizar_auth(user_id: str, cambios: dict[str, str]) -> None:
-    """Aplica email, contraseña y nombre en Supabase Auth con la API admin.
+def _correo_en_uso(admin: Any, email: str, user_id: str) -> bool:
+    """La API admin de Auth no distingue un correo repetido: responde un error genérico."""
+    filas = admin.table("profiles").select("id").eq("email", email).execute().data or []
+    return any(str(f["id"]) != user_id for f in filas)
 
-    Se usa la API admin porque el backend solo tiene el access token del usuario (sin
-    refresh token) y porque así el cambio de email no queda esperando un mail de
-    confirmación: el usuario ya está autenticado con su JWT.
+
+def _actualizar_auth(usuario: AuthenticatedUser, cambios: dict[str, str]) -> None:
+    """Aplica email, contraseña y nombre en Supabase Auth.
+
+    La contraseña se cambia con el token del usuario: con la API admin, Supabase cierra todas sus
+    sesiones, incluida la que está usando. El email sí va por la API admin, para que no quede
+    esperando un mail de confirmación. La contraseña va primero: si se rechaza, no cambió nada.
     """
     atributos: dict[str, Any] = {}
     if "email" in cambios:
         atributos["email"] = cambios["email"]
         atributos["email_confirm"] = True
-    if "password" in cambios:
-        atributos["password"] = cambios["password"]
     if "nombre" in cambios:
         atributos["user_metadata"] = {"nombre": cambios["nombre"]}
 
-    admin = get_admin_supabase_client()
-    if admin is None:
-        if "email" in cambios or "password" in cambios:
-            logger.error("Falta SUPABASE_SECRET_KEY: no se puede cambiar el correo ni la contraseña.")
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="El cambio de correo o contraseña no está disponible en este momento.",
-            )
-        # Solo cambia el nombre: alcanza con public.profiles, que es lo que lee GET /me.
-        return
+    admin = get_admin_supabase_client() if atributos else None
+    if admin is None and "email" in cambios:
+        logger.error("Falta SUPABASE_SECRET_KEY: no se puede cambiar el correo.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="El cambio de correo no está disponible en este momento.",
+        )
 
     try:
-        admin.auth.admin.update_user_by_id(user_id, atributos)
+        if admin is not None and "email" in cambios and _correo_en_uso(admin, cambios["email"], usuario.id):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=MSG_CORREO_EN_USO)
+        if "password" in cambios:
+            cambiar_password(usuario.access_token, cambios["password"])
+        # Sin la API admin, el nombre queda igual en public.profiles, que es lo que lee GET /me.
+        if admin is not None:
+            admin.auth.admin.update_user_by_id(usuario.id, atributos)
+    except HTTPException:
+        raise
     except AuthApiError as exc:
         raise _http_desde_error_auth(exc) from exc
     except Exception as exc:
@@ -353,7 +365,9 @@ def update_me(
             detail="Los datos de la cuenta de demostración no se pueden cambiar.",
         )
 
-    _actualizar_auth(current_user.id, cambios)
+    if "email" in cambios:
+        cambios["email"] = cambios["email"].lower()  # Supabase Auth los guarda en minúsculas
+    _actualizar_auth(current_user, cambios)
 
     fallback = UserProfileResponse(
         id=current_user.id,
