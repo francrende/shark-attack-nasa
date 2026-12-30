@@ -668,6 +668,10 @@ export interface Margen {
   alquiler_referencia_qq_soja_ha?: number | null
   /** Parte del alquiler anual que paga este cultivo. */
   alquiler_proporcion: number
+  /** Cosecha, flete y venta, por tonelada. */
+  comercializacion_usd_t?: number | null
+  /** Labores e insumos. */
+  gastos_directos_usd_ha?: number | null
   costos_region?: string | null
   /** Edición del informe de costos (AAAA-MM). */
   costos_edicion?: string | null

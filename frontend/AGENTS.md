@@ -90,6 +90,9 @@ Español formal, sin voseo ("Seleccione", no "Tocá"). Frases de 20 palabras o m
 | `simulacion_what_if` | Simulación de escenarios |
 | `prob_anio_malo` | Frecuencia: "3 de cada 10 campañas" |
 | `riesgo: critico` | Riesgo muy alto |
+| `margen` | Margen por cultivo: "Esperado: US$ 555/ha", con año malo y año bueno. Negativo: "pérdida de US$ 105/ha" |
+| `precio.fuente` `informe` / `sio` | Precio a cosecha / Precio de hoy, siempre con su fecha |
+| `alquiler_referencia_qq_soja_ha` | Alquiler (quintales de soja por hectárea) |
 
 **Formatos:** porcentajes enteros ("34 %") y anomalías con signo ("−24 %"); fechas humanas ("8 nov. 2026"), nunca ISO; puntajes "72 / 100"; rinde en qq/ha; coordenadas con 3 decimales como máximo, siempre secundarias. Todo número va con su lectura ("34 % · Reserva ajustada").
 
@@ -100,6 +103,7 @@ Español formal, sin voseo ("Seleccione", no "Tocá"). Frases de 20 palabras o m
 - **CSS anterior:** `src/App.css` está en la capa `legado` y solo cubre ingreso, selección de región y ajustes. No le agregues reglas: al migrar una pantalla, borrá las suyas.
 - **Leaflet y el tamaño:** `AjusteDeTamano` avisa a Leaflet cuando el panel cambia el ancho del mapa. `interactive` se lee solo al crear la capa.
 - **Leaflet `pathOptions`** exige colores literales: van en `mapColors.ts`, nunca inline.
+- **Margen (`MargenCultivos`):** la API lo manda sin alquiler; se resta en `utils/margen.ts`. Lo que paga el productor se guarda por lote en el navegador (`services/alquilerLote.ts`). Todos los cultivos usan el precio que indica `precio_para_comparar`.
 - **Modo demo:** no llama a `PATCH /auth/me/provinces` y guarda la selección en memoria.
 - **Polling de `reintento_en_curso`:** se consulta `GET /fields/{id}` cada 30 s solo mientras sea `true`.
 - `npm run lint` tiene warnings previos en `App.tsx` (`set-state-in-effect`, `exhaustive-deps`). No sumes nuevos.

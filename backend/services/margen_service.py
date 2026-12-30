@@ -209,6 +209,8 @@ def margen_de_cultivo(
         "hoy": actual,
         "alquiler_referencia_qq_soja_ha": costos.alquiler_qq_soja_ha,
         "alquiler_proporcion": costos.alquiler_proporcion,
+        "comercializacion_usd_t": round(costos.comercializacion_usd_t, 1),
+        "gastos_directos_usd_ha": costos.gastos_directos_usd_ha,
         "costos_region": costos.region_nombre,
         "costos_edicion": costos.edicion,
         "motivo_sin_dato": None if a_cosecha or actual else MOTIVO_SIN_PRECIO,

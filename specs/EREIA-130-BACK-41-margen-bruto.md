@@ -146,6 +146,8 @@ class MargenOut(BaseModel):
     hoy: MargenConPrecioOut | None = None
     alquiler_referencia_qq_soja_ha: float | None = None  # de la región, año completo
     alquiler_proporcion: float = 1.0       # parte que paga este cultivo
+    comercializacion_usd_t: float | None = None
+    gastos_directos_usd_ha: float | None = None
     costos_region: str | None = None
     costos_edicion: str | None = None      # "2026-09"
     motivo_sin_dato: str | None = None     # en lenguaje de productor
@@ -161,11 +163,12 @@ class MargenOut(BaseModel):
 
 ### FRONT
 
-- **Archivos:** `frontend/src/types/api.ts`, `frontend/src/components/RecommendationPanel.tsx`, `frontend/src/components/SeguimientoCampana.tsx`, `frontend/src/utils/formatters.ts`, `frontend/src/utils/lenguajeProductor.ts`, `frontend/src/services/apiClient.ts`, `frontend/AGENTS.md`.
+- **Archivos nuevos:** `frontend/src/components/MargenCultivos.tsx`, `frontend/src/utils/margen.ts` (cálculo y textos), `frontend/src/services/alquilerLote.ts`.
+- **Archivos que cambian:** `frontend/src/types/api.ts`, `frontend/src/components/RecommendationPanel.tsx`, `frontend/src/components/SeguimientoCampana.tsx`, `frontend/src/App.tsx`, `frontend/AGENTS.md`.
 - **Cambios:**
-  1. Al planificar, cada cultivo muestra "Margen estimado" con el precio a cosecha, como rango de año malo a año bueno y con el esperado destacado. Debajo, más chico: "Con el precio de hoy: …".
+  1. Una sección "Margen por cultivo", debajo de la estrategia, reúne los cultivos que se pueden sembrar, en el orden del ranking. Cada uno muestra el margen con el precio a cosecha, como rango de año malo a año bueno y con el esperado destacado. Debajo, más chico: "Con el precio de hoy: …".
   2. Si la comparación usa el precio de hoy, un solo aviso arriba lo explica: "Todavía no hay precio a cosecha para cebada. Se comparan con el precio de hoy".
-  3. En una campaña activa, el seguimiento muestra "Precio de hoy del maíz: 180 USD/t · 29 dic.".
+  3. En una campaña activa, el seguimiento muestra "Precio de hoy: US$ 180/t · Rosario Norte, 29 dic.".
   4. Un control "Campo propio / Campo alquilado" cambia el margen de todos los cultivos a la vez, sin volver a consultar al backend. Arranca en campo propio.
      - En campo alquilado aparece "Alquiler (quintales de soja por hectárea)", completado con la referencia de la región y editable. Acepta coma decimal y valores de 0 a 40.
      - Mientras no se cambie, dice "Alquiler de referencia de la región". Al cambiarlo, dice "Alquiler ingresado por usted" y ofrece "Volver a la referencia".
@@ -173,9 +176,9 @@ class MargenOut(BaseModel):
      - El valor se guarda en el navegador, por lote. No se guarda en la base.
      - Sin referencia para la región, el campo arranca vacío y el margen alquilado no se muestra hasta que se complete.
      - En trigo, cebada y soja de segunda aclara qué parte del alquiler se cuenta: "Incluye el 40 % del alquiler anual. Si no siembra soja de segunda, el trigo paga todo".
-  5. Debajo va la procedencia: "Precio a cosecha del 29 dic. · Costos de septiembre de 2026, Núcleo Norte".
+  5. Debajo va la procedencia: "Precio a cosecha según el informe oficial de septiembre de 2026. Costos de septiembre de 2026, zona Núcleo Norte".
   6. Sin margen, dice "Sin datos suficientes" y el motivo. Nunca 0 ni un guion solo.
-  7. Un margen negativo se lee sin depender del color: "Pérdida estimada de 40 USD/ha".
+  7. Un margen negativo se lee sin depender del color: "pérdida de US$ 40/ha".
   8. El precio, la comercialización y los gastos van en el detalle, sin siglas en el texto principal.
 - El cambio en pantalla es chico a propósito: ML-33 (EREIA-131) rediseña esta vista y va a reusar los mismos datos.
 

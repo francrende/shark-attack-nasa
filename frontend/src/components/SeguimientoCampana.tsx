@@ -14,6 +14,7 @@ import {
   textoUltimoDato,
   type Nivel,
 } from '../utils/lenguajeProductor'
+import { textoPrecio } from '../utils/margen'
 import { AvisoEstadoDatos, type EstadoDatos } from './AvisoEstadoDatos'
 import { BotonDetalle } from './BotonDetalle'
 import { Desplegable } from './Desplegable'
@@ -282,6 +283,12 @@ function SeguimientoContenido({
           departamento={s.departamento_referencia}
           notaRango={s.rango_por_avance ? 'El rango se achica a medida que avanza la campaña.' : undefined}
         />
+      )}
+
+      {s.precio_hoy && (
+        <p>
+          Precio de hoy: <strong className="tabular-nums">{textoPrecio(s.precio_hoy)}</strong>
+        </p>
       )}
 
       {s.serie.length > 1 && <GraficoSemanal s={s} />}

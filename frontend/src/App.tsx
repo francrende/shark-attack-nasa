@@ -1469,6 +1469,12 @@ export function App() {
                 departamento={simulationResult.departamento_referencia}
                 analisisObjetivos={simulationResult.analisis_objetivos}
                 resumenObjetivos={simulationResult.resumen_objetivos}
+                precioParaComparar={simulationResult.precio_para_comparar}
+                lote={
+                  selectedFieldId && !isDrawingNewField
+                    ? `campo:${selectedFieldId}`
+                    : `coord:${selectedCoords.lat.toFixed(3)},${selectedCoords.lon.toFixed(3)}`
+                }
               />
 
               {avisoDatos?.tipo === 'sin_conexion' ? (

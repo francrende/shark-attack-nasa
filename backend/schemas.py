@@ -700,6 +700,8 @@ class MargenOut(BaseModel):
         default=None, description="Alquiler de referencia de la región, en quintales de soja por hectárea y por año."
     )
     alquiler_proporcion: float = Field(default=1.0, description="Parte del alquiler anual que paga este cultivo.")
+    comercializacion_usd_t: float | None = Field(default=None, description="Cosecha, flete y venta, por tonelada.")
+    gastos_directos_usd_ha: float | None = Field(default=None, description="Labores e insumos.")
     costos_region: str | None = None
     costos_edicion: str | None = Field(default=None, description="Edición del informe de costos (AAAA-MM).")
     motivo_sin_dato: str | None = None
