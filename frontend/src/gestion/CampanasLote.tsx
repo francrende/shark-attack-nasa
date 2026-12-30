@@ -73,7 +73,7 @@ export function CampanasLote({ token, fieldId, campanas, abrirSiembra = false, o
     <Seccion titulo="Campañas" accion={campanas.length > 0 ? botonSiembra : undefined}>
       {campanas.length === 0 ? (
         <EstadoVacio Icono={Wheat} accion={botonSiembra}>
-          No hay campañas cargadas. Con ellas puede seguir el cultivo y calcular el balance de nutrientes.
+          No hay campañas cargadas. Con ellas puede seguir el cultivo y comparar sus rindes.
         </EstadoVacio>
       ) : (
         <TablaDatos

@@ -195,14 +195,6 @@ export function formatMonto(monto: number, moneda: 'ARS' | 'USD'): string {
   return `${moneda === 'USD' ? 'US$' : '$'} ${ENTERO_AR.format(monto)}`
 }
 
-/** Saldo con signo: "+12 kg/ha" o "−70 kg/ha". */
-export function formatSaldoKgHa(valor: number): string {
-  const redondeado = Math.round(valor)
-  if (redondeado > 0) return `+${ENTERO_AR.format(redondeado)} kg/ha`
-  if (redondeado < 0) return `−${ENTERO_AR.format(Math.abs(redondeado))} kg/ha`
-  return '0 kg/ha'
-}
-
 /** "2026-03" → "mar. 2026". */
 export function formatMesAnio(mesIso: string): string {
   const [anio, mes] = mesIso.split('-').map(Number)
